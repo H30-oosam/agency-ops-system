@@ -1253,7 +1253,8 @@ function canPay(){
 /* دفعة كاش: المبلغ بيتوزع على الأقساط المستحقة بالترتيب حسب تاريخ الاستحقاق */
 function cashForm(clients){
   var cl=(clients||[]).map(function(c){return c.brand;});
-  var today=new Date().toISOString().slice(0,10);
+  var d0=new Date();
+  var today=d0.getFullYear()+'-'+('0'+(d0.getMonth()+1)).slice(-2)+'-'+('0'+d0.getDate()).slice(-2);
   var f=[
     {k:'client',l:'العميل',t:'select',list:cl,span:2,req:1},
     {k:'amount',l:'المبلغ اللي اتحصّل (كاش)',t:'number',span:1,req:1},
