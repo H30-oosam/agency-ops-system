@@ -17,9 +17,12 @@ const UPSTREAM =
   process.env.AGS_URL ||
   'https://script.google.com/macros/s/AKfycbx8PGk_vAzNX_7pUYyRfTCyPHSXQjwoqaD2ofhzASoVQaEiKPUEegAX9iH4KpHPhYmkTA/exec';
 
-const FRESH_MS = 60 * 1000;           // serve without asking upstream
+const FRESH_MS = 60 * 1000;           // public routes: serve without asking upstream
 const STALE_MS = 10 * 60 * 1000;      // public routes may be served while revalidating
-const STALE_AUTH_MS = 60 * 1000;      // routes that answer for one session: short leash
+// Routes that answer for one session are never served stale. A revoked permission or a
+// dead session must not come back out of the cache, so those entries are reused only for
+// AUTH_FRESH_MS, and if the upstream fails they are not served at all.
+const AUTH_FRESH_MS = 12000;
 const PUBLIC_ROUTES = new Set(['apiPublic', 'apiPayInfo']);
 
 // Only read routes may pass through here. Writes always go straight to Apps Script.
@@ -125,6 +128,10 @@ module.exports = async (req, res) => {
   const args = Array.isArray(body.args) ? body.args : [];
   const bust = Number(body.bust || 0);
 
+  // A bust means the app has just saved, deleted, logged out or changed a permission.
+  // Another session may be affected, so drop the whole cache rather than one key.
+  if (bust) purge('all');
+
   // Cache purge. Scope 'token' drops one session's entries and needs that session's
   // token; scope 'all' is used when permissions or a user's status changed and needs
   // the shared signature.
@@ -155,7 +162,8 @@ module.exports = async (req, res) => {
   const hit = cache.get(key);
   const age = hit ? Date.now() - hit.t : Infinity;
 
-  if (hit && !bust && age < FRESH_MS) {
+  const freshLimit = PUBLIC_ROUTES.has(fn) ? FRESH_MS : AUTH_FRESH_MS;
+  if (hit && !bust && age < freshLimit) {
     res.setHeader('X-Proxy-Cache', 'hit');
     res.status(200).send(hit.body);
     return;
@@ -166,8 +174,9 @@ module.exports = async (req, res) => {
   // after it are served from.
   const plainKey = keyOf(fn, args, 0);
 
-  const staleLimit = PUBLIC_ROUTES.has(fn) ? STALE_MS : STALE_AUTH_MS;
-  if (hit && !bust && age < staleLimit) {
+  // Public routes may be served while revalidating; authenticated ones never.
+  const staleLimit = PUBLIC_ROUTES.has(fn) ? STALE_MS : 0;
+  if (hit && !bust && staleLimit && age < staleLimit) {
     // Serve what we have and refresh in the background.
     refresh(key, fn, args).catch(() => {});
     res.setHeader('X-Proxy-Cache', 'stale');
@@ -180,7 +189,7 @@ module.exports = async (req, res) => {
     res.setHeader('X-Proxy-Cache', 'miss');
     res.status(200).send(text);
   } catch (e) {
-    if (hit && age < staleLimit) {
+    if (hit && staleLimit && age < staleLimit) {
       res.setHeader('X-Proxy-Cache', 'stale-error');
       res.status(200).send(hit.body);
       return;
