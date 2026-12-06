@@ -912,7 +912,7 @@ function insForm(rec, clients){
 }
 
 /* ============ المدفوعات + بوابة الدفع ============ */
-function portalBase(){ return location.origin + location.pathname.replace(/index\.html$/,'').replace(/\/$/,''); }
+function portalBase(){ return 'https://agency-ops-system.vercel.app'; }
 function portalUrl(tk){ return portalBase() + '/pay.html?t=' + encodeURIComponent(tk); }
 
 async function renderPayments(){
