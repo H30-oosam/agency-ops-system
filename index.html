@@ -263,7 +263,21 @@ async function boot(){
     if(p.needsSetup){ $('loginForm').classList.add('hidden'); $('setupForm').classList.remove('hidden'); }
     var saved = null;
     try{ saved = localStorage.getItem('ag_token'); }catch(e){}
-    if(saved){ S.token=saved; try{ await enterApp(); return; }catch(e){ S.token=null; try{localStorage.removeItem('ag_token');}catch(e2){} $('login').classList.remove('hidden'); } }
+    if(saved){
+      S.token=saved;
+      try{ await enterApp(); return; }
+      catch(e){
+        var msg=String((e&&e.message)||'');
+        var sessionErr = msg.indexOf('الجلسة')>=0 || msg.indexOf('صلاحية')>=0;
+        if(!sessionErr){
+          /* فشل مؤقت في الشبكة أو الخادم: بنجرب مرة كمان قبل ما نطلعه بره */
+          try{ await new Promise(function(r){setTimeout(r,1200);}); await enterApp(); return; }catch(e2){ msg=String((e2&&e2.message)||msg); }
+        }
+        S.token=null; try{localStorage.removeItem('ag_token');}catch(e3){}
+        $('login').classList.remove('hidden');
+        if(msg) showErr(msg);
+      }
+    }
   }catch(e){
     $('boot').classList.add('hidden'); $('login').classList.remove('hidden');
     showErr('تعذر تحميل بيانات النظام: '+e.message);
@@ -335,9 +349,12 @@ var NAV = [
 ];
 
 async function enterApp(){
+  var t0=(window.performance&&performance.now)?performance.now():Date.now();
+  /* البوت والاختيارات بالتوازي: اللوحة بتبدأ تحمّل من غير ما تستنى قايمة الفريق */
+  var teamP = api('apiTeamOptions').then(function(r){ return r.map(function(x){return x.name;}); }, function(){ return []; });
   S.boot = await api('apiBootstrap');
   S.user = S.boot.user;
-  try{ S.boot.teamNames = (await api('apiTeamOptions')).map(function(x){return x.name;}); }catch(e){ S.boot.teamNames = []; }
+  S.boot.teamNames = [];
   var name = S.boot.company || 'سيستم تشغيل الوكالة';
   $('topCompany').textContent = name;
   $('topUser').textContent = S.user.name + (S.user.role==='admin'?' • أدمن':(S.user.role==='manager'?' • مدير':''));
@@ -345,6 +362,8 @@ async function enterApp(){
   $('app').classList.remove('hidden');
   renderNav();
   go('dash');
+  teamP.then(function(names){ S.boot.teamNames = names || []; });
+  window.__bootMs = Math.round(((window.performance&&performance.now)?performance.now():Date.now()) - t0);
 }
 
 function renderNav(){
@@ -1692,4 +1711,4 @@ function openForm(title, fields, vals, onSave, onDelete){
 boot();
 </script>
 </body>
-  </html>
+    </html>
