@@ -1245,6 +1245,44 @@ function insForm(rec, clients){
 function portalBase(){ return location.origin + location.pathname.replace(/index\.html$/,'').replace(/\/$/,''); }
 function portalUrl(tk){ return portalBase() + '/pay.html?t=' + encodeURIComponent(tk); }
 
+function canPay(){
+  var r=(S.user&&S.user.role)||'';
+  return r==='admin'||r==='manager';
+}
+
+/* دفعة كاش: المبلغ بيتوزع على الأقساط المستحقة بالترتيب حسب تاريخ الاستحقاق */
+function cashForm(clients){
+  var cl=(clients||[]).map(function(c){return c.brand;});
+  var today=new Date().toISOString().slice(0,10);
+  var f=[
+    {k:'client',l:'العميل',t:'select',list:cl,span:2,req:1},
+    {k:'amount',l:'المبلغ اللي اتحصّل (كاش)',t:'number',span:1,req:1},
+    {k:'date',l:'التاريخ',t:'date',span:1,req:1},
+    {k:'by',l:'استلمها مين',t:'text',span:1},
+    {k:'notes',l:'ملاحظات (اختياري)',t:'textarea',span:2}
+  ];
+  openForm('تسجيل دفعة كاش', f, {date:today}, async function(v){
+    var amount=Number(v.amount||0);
+    if(!(amount>0)) throw new Error('اكتب مبلغ صحيح');
+    var ins=await api('apiInstallments');
+    var mine=(ins||[]).filter(function(x){return x.client===v.client && Number(x.remaining||0)>0;});
+    mine.sort(function(a,b){ return String(a.dueDate||'').localeCompare(String(b.dueDate||'')); });
+    if(!mine.length) throw new Error('مفيش أقساط مستحقة على العميل ده');
+    var left=amount, used=0, parts=[];
+    for(var i=0;i<mine.length && left>0.0001;i++){
+      var alloc=Math.min(Number(mine[i].remaining||0),left);
+      if(!(alloc>0)) continue;
+      await api('apiInstallmentPay', mine[i].code, alloc, {date:v.date, by:v.by, notes:v.notes, method:'كاش'});
+      left-=alloc; used+=alloc;
+      parts.push(money(alloc));
+    }
+    var msg='تم تسجيل '+money(used)+' كاش على '+parts.length+' قسط';
+    if(left>0.0001) msg+=' — فاضل '+money(left)+' أكتر من المستحق، محتاج يتسجل كدفعة مقدمة';
+    toast(msg);
+    renderPayments();
+  });
+}
+
 async function renderPayments(){
   var m=$('main'); m.innerHTML=skelList();
   var rows, clients;
@@ -1252,7 +1290,7 @@ async function renderPayments(){
   var pending=rows.filter(function(r){return r.status==='بانتظار التأكيد';});
   var confirmed=rows.filter(function(r){return r.status==='مؤكد';});
   var sumConf=0; confirmed.forEach(function(r){ sumConf+=Number(r.amount||0); });
-  var h='<div class="sec-title"><h2>المدفوعات</h2><div class="tools"><span class="small">تأكيد تحويلات العملاء وإصدار الإيصالات</span></div></div>';
+  var h='<div class="sec-title"><h2>المدفوعات</h2><div class="tools"><span class="small">تأكيد تحويلات العملاء وإصدار الإيصالات</span>'+(canPay()?' <button class="btn small" id="cashPay">تسجيل دفعة كاش</button>':'')+'</div></div>';
   h+='<div class="kpis">';
   h+=kpi('بانتظار التأكيد', nf(pending.length), pending.length?'محتاجة مراجعة':'مفيش جديد', pending.length?'warn':'good');
   h+=kpi('مدفوعات مؤكدة', nf(confirmed.length), '', 'good');
@@ -1306,6 +1344,9 @@ async function renderPayments(){
   }
   h+='<div id="linkBox" style="margin-top:12px"></div></div></div>';
   m.innerHTML=h;
+
+  var cashBtn=m.querySelector('#cashPay');
+  if(cashBtn) cashBtn.onclick=function(){ cashForm(clients); };
 
   m.querySelectorAll('[data-ok]').forEach(function(el){
     el.onclick=async function(){
