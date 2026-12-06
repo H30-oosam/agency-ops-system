@@ -145,6 +145,23 @@ table.tbl tr.click:hover{background:#f7faf8}
 .hb .t{height:10px;background:#eef2f0;border-radius:6px;overflow:hidden}
 .hb .t i{display:block;height:100%;border-radius:6px}
 </style>
+
+<style id="permcss">
+.urow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line);}
+.urow:last-child{border-bottom:0;}
+.umeta{display:flex;flex-direction:column;min-width:140px;flex:1;}
+.umeta b{font-weight:700;}
+.uacts{display:flex;gap:6px;flex-wrap:wrap;}
+.btn.sm{padding:6px 10px;font-size:12px;border-radius:8px;}
+.btn.ghost{background:transparent;color:var(--primary);border:1px solid var(--primary);}
+.badge.warn{background:#fff4e0;color:#8a5a00;}
+.badge.ok{background:#e6f4ef;color:var(--primary-dark);}
+.matrix{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin:8px 0 4px;padding:10px;background:var(--bg);border-radius:10px;}
+.mrow{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px;}
+.mrow select{padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:#fff;font-family:inherit;font-size:12px;}
+@media(max-width:520px){.matrix{grid-template-columns:1fr;}}
+.linkbox{margin-top:8px;padding:8px 10px;background:#eef6f2;border:1px dashed var(--primary);border-radius:8px;font-size:12px;word-break:break-all;line-height:1.7;}
+</style>
 </head>
 <body>
 
@@ -299,6 +316,7 @@ var NAV = [
   {k:'sop',t:'إجراءات العمل'},
   {k:'leads',t:'الليدز'},
   {k:'articles',t:'المقالات'},
+  {k:'users',  t:'المستخدمين والصلاحيات'},
   {k:'settings',t:'الإعدادات'}
 ];
 
@@ -318,7 +336,7 @@ async function enterApp(){
 function renderNav(){
   var n=$('nav'); n.innerHTML='';
   NAV.forEach(function(it){
-    if(it.k==='settings' && S.user.role!=='admin') return;
+    if((it.k==='settings'||it.k==='users') && S.user.role!=='admin') return;
     var b=document.createElement('button'); b.textContent=it.t; b.dataset.k=it.k;
     b.onclick=function(){ go(it.k); };
     n.appendChild(b);
@@ -353,6 +371,7 @@ function go(k){
   else if(k==='sop') renderSop();
   else if(k==='leads') renderLeads();
   else if(k==='articles') renderArticles();
+  else if(k==='users') renderUsers();
   else if(k==='settings') renderSettings();
 }
 
@@ -730,6 +749,98 @@ function contractForm(rec, clients){
 }
 
 /* ============ الإعدادات ============ */
+
+/* ============ المستخدمين والصلاحيات ============ */
+var PERM_LABEL={none:'ممنوع',view:'عرض',edit:'تعديل'};
+var ROLE_LABEL={admin:'أدمن',manager:'مدير',viewer:'مشاهدة',member:'مشاهدة'};
+function actLink(t){ return location.origin + '/activate.html?t=' + encodeURIComponent(t); }
+
+async function renderUsers(){
+  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var d;
+  try{ d=await api('apiPerms'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
+  var h='<div class="sec-title"><h2>المستخدمين والصلاحيات</h2></div>';
+  h+='<div class="card"><h3>المستخدمون</h3><div class="body">';
+  d.users.forEach(function(u){
+    var pend = u.pending || String(u.status).indexOf('انتظار')>=0;
+    h+='<div class="urow"><div class="umeta"><b>'+esc(u.name)+'</b><span class="small">'+esc(u.email)+'</span></div>';
+    h+='<span class="badge">'+esc(ROLE_LABEL[u.role]||u.role)+'</span>';
+    h+='<span class="badge '+(pend?'warn':'ok')+'">'+esc(pend?'بانتظار التفعيل':u.status)+'</span>';
+    h+='<div class="uacts"><button class="btn sm ghost" data-link="'+esc(u.id)+'" data-em="'+esc(u.email)+'">رابط تفعيل</button>';
+    if(u.role!=='admin'){
+      h+='<button class="btn sm ghost" data-status="'+esc(u.id)+'" data-cur="'+esc(pend?'بانتظار التفعيل':'نشط')+'">'+(pend?'تنشيط':'إيقاف')+'</button>';
+    }
+    h+='</div></div>';
+    if(u.role!=='admin'){
+      var p=d.matrix[u.id]||{};
+      h+='<div class="matrix" data-mx="'+esc(u.id)+'">';
+      d.tabs.forEach(function(t){
+        var lv=p[t.key]||'none';
+        h+='<div class="mrow"><span>'+esc(t.name)+'</span><select data-tab="'+esc(t.key)+'">'+
+           ['none','view','edit'].map(function(k){return '<option value="'+k+'"'+(lv===k?' selected':'')+'>'+PERM_LABEL[k]+'</option>';}).join('')+
+           '</select></div>';
+      });
+      h+='</div><div class="form-actions"><button class="btn sm" data-save="'+esc(u.id)+'">حفظ صلاحيات '+esc(u.name)+'</button></div>';
+    }
+    h+='<div id="lnk_'+esc(u.id)+'"></div>';
+  });
+  h+='</div></div>';
+  h+='<div class="card"><h3>إضافة مستخدم</h3><div class="body"><div class="grid2">';
+  h+=fld('nu_name','الاسم (باليوزر بيتكتب زي ما هو هنا)','');
+  h+=fld('nu_email','البريد أو المعرّف (مثال: rahab@agency.local)','');
+  h+='<div class="field"><label>الصلاحية</label><select id="nu_role"><option value="viewer">مشاهدة</option><option value="manager">مدير</option></select></div>';
+  h+='</div><div class="form-actions"><button class="btn" id="nu_add">إضافة وإظهار رابط التفعيل</button></div>';
+  h+='<div class="foot-note">مفيش كلمات سر هنا. المستخدم بيفتح الرابط ويحدد كلمة السر بنفسه.</div>';
+  h+='<div id="nu_out"></div></div></div>';
+  m.innerHTML=h;
+
+  Array.prototype.forEach.call(m.querySelectorAll('[data-save]'),function(b){
+    b.onclick=async function(){
+      var id=b.getAttribute('data-save'), box=m.querySelector('[data-mx="'+id+'"]'), o={};
+      Array.prototype.forEach.call(box.querySelectorAll('select'),function(s){ o[s.getAttribute('data-tab')]=s.value; });
+      b.disabled=true; var t0=b.textContent; b.textContent='جاري الحفظ…';
+      try{ await api('apiSavePerms', id, o); toast('تم حفظ الصلاحيات'); }
+      catch(e){ toast(e.message,true); }
+      b.disabled=false; b.textContent=t0;
+    };
+  });
+  Array.prototype.forEach.call(m.querySelectorAll('[data-link]'),function(b){
+    b.onclick=async function(){
+      b.disabled=true; var t0=b.textContent; b.textContent='…';
+      try{
+        var r=await api('apiResetLink', b.getAttribute('data-em'));
+        var u=b.getAttribute('data-link');
+        m.querySelector('#lnk_'+u).innerHTML='<div class="linkbox">رابط تفعيل '+esc(r.name)+':<br><b>'+esc(actLink(r.activateToken))+'</b></div>';
+      }catch(e){ toast(e.message,true); }
+      b.disabled=false; b.textContent=t0;
+    };
+  });
+  Array.prototype.forEach.call(m.querySelectorAll('[data-status]'),function(b){
+    b.onclick=async function(){
+      var id=b.getAttribute('data-status'), cur=b.getAttribute('data-cur');
+      var next = cur==='نشط' ? 'موقوف' : 'نشط';
+      if(next==='موقوف' && !confirm('إيقاف المستخدم؟ مش هيقدر يدخل بعدها.')) return;
+      b.disabled=true;
+      try{ await api('apiSetUserStatus', id, next); toast('تم التحديث'); renderUsers(); }
+      catch(e){ toast(e.message,true); b.disabled=false; }
+    };
+  });
+  var add=$('nu_add');
+  if(add) add.onclick=async function(){
+    var name=$('nu_name').value.trim(), em=$('nu_email').value.trim(), role=$('nu_role').value;
+    if(!name||!em){ toast('اكتب الاسم والبريد',true); return; }
+    add.disabled=true; add.textContent='جاري الإضافة…';
+    try{
+      var r=await api('apiCreateUser', {name:name, email:em, role:role});
+      var tok=r.activateToken||r.token||'';
+      $('nu_out').innerHTML='<div class="linkbox">تم إنشاء '+esc(name)+'. ابعتله الرابط ده:<br><b>'+esc(actLink(tok))+'</b></div>';
+      $('nu_name').value=''; $('nu_email').value='';
+      toast('تم إنشاء المستخدم');
+    }catch(e){ toast(e.message,true); }
+    add.disabled=false; add.textContent='إضافة وإظهار رابط التفعيل';
+  };
+}
+
 async function renderSettings(){
   var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
   var s;
