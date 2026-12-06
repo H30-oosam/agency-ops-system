@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b4f4a">
+<meta name="robots" content="noindex,nofollow">
+<title>تفعيل الحساب - سيستم تشغيل الوكالة</title>
+<style>
+:root{
+  --primary:#0f766e; --primary-dark:#0b4f4a; --accent:#f59e0b; --danger:#dc2626; --ok:#16a34a;
+  --bg:#f4f6f8; --card:#fff; --line:#e3e8ee; --text:#0f172a; --muted:#64748b;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+  font-family:"Cairo","Tajawal","Segoe UI",Tahoma,system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.6}
+.hidden{display:none !important}
+button{font-family:inherit;font-size:inherit;cursor:pointer}
+input{font-family:inherit;font-size:16px}
+.wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;
+  background:linear-gradient(160deg,#0b4f4a 0%,#0f766e 45%,#115e59 100%)}
+.card{width:100%;max-width:420px;background:#fff;border-radius:20px;padding:26px 22px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.mark{width:44px;height:44px;border-radius:14px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px}
+.brand h1{font-size:17px;margin:0}
+.brand p{margin:2px 0 0;font-size:12px;color:var(--muted)}
+h2{font-size:16px;margin:14px 0 4px}
+.sub{font-size:13px;color:var(--muted);margin:0 0 16px}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 6px}
+input[type=password]{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fbfcfd}
+input[type=password]:focus{outline:none;border-color:var(--primary);background:#fff}
+.btn{width:100%;margin-top:18px;padding:13px;border:0;border-radius:12px;background:var(--primary);color:#fff;font-weight:600}
+.btn:disabled{opacity:.6}
+.err{margin-top:14px;background:#fef2f2;color:var(--danger);border:1px solid #fecaca;border-radius:12px;padding:10px 12px;font-size:13px}
+.ok{background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;border-radius:12px;padding:12px;font-size:14px}
+.spin{color:var(--muted);font-size:14px}
+a.link{color:var(--primary);font-weight:600;text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="brand">
+      <div class="mark">و</div>
+      <div><h1>سيستم تشغيل الوكالة</h1><p>لوحة إدارة الوكالة</p></div>
+    </div>
+
+    <div id="loading" class="spin">جاري التحقق من الرابط…</div>
+
+    <div id="bad" class="hidden">
+      <h2>الرابط ده مش صالح</h2>
+      <p class="sub">الرابط ممكن يكون اتستخدم قبل كده أو انتهت صلاحيته. اطلب من الإدارة رابط تفعيل جديد.</p>
+      <a class="link" href="./">الدخول للسيستم</a>
+    </div>
+
+    <div id="form" class="hidden">
+      <h2>أهلاً <span id="who"></span></h2>
+      <p class="sub">اختار كلمة السر بتاعتك، وهي اللي هتدخل بيها بعد كده. 8 حروف على الأقل.</p>
+      <label for="p1">كلمة السر</label>
+      <input id="p1" type="password" autocomplete="new-password" placeholder="••••••••">
+      <label for="p2">تأكيد كلمة السر</label>
+      <input id="p2" type="password" autocomplete="new-password" placeholder="••••••••">
+      <div id="err" class="err hidden"></div>
+      <button id="go" class="btn">تفعيل الحساب</button>
+    </div>
+
+    <div id="done" class="hidden">
+      <h2>تم تفعيل الحساب ✓</h2>
+      <p class="sub">جاري تحويلك للسيستم…</p>
+      <a class="link" href="./">لو مفيش تحويل تلقائي، اضغط هنا</a>
+    </div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script>
+var API = (window.AG_CONFIG && window.AG_CONFIG.apiUrl) || '';
+var TOKEN = '';
+function $(id){ return document.getElementById(id); }
+function show(id){ ['loading','bad','form','done'].forEach(function(k){ $(k).classList.add('hidden'); }); $(id).classList.remove('hidden'); }
+function err(m){ var b=$('err'); if(!m){ b.classList.add('hidden'); return; } b.textContent=m; b.classList.remove('hidden'); }
+
+async function call(fn, args){
+  var res;
+  try{ res = await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args})}); }
+  catch(e){ throw new Error('تعذر الاتصال بالخادم، اتأكد من الإنترنت'); }
+  if(!res.ok) throw new Error('خطأ في الخادم ('+res.status+')');
+  return await res.json();
+}
+
+function readToken(){
+  try{
+    var p = new URLSearchParams(location.search);
+    return (p.get('t') || p.get('activate') || p.get('token') || '').trim();
+  }catch(e){ return ''; }
+}
+
+async function boot(){
+  TOKEN = readToken();
+  if(!API || !TOKEN){ show('bad'); return; }
+  try{
+    var r = await call('apiActivateInfo', [TOKEN]);
+    if(r && r.error) throw new Error(r.error);
+    if(!r || !r.valid){ show('bad'); return; }
+    $('who').textContent = r.name || '';
+    show('form');
+    $('p1').focus();
+  }catch(e){
+    show('bad');
+  }
+}
+
+async function submit(){
+  var p1=$('p1').value, p2=$('p2').value;
+  err('');
+  if(p1.length < 8){ err('كلمة السر 8 حروف على الأقل'); return; }
+  if(p1 !== p2){ err('كلمتين السر مش متطابقين'); return; }
+  var b=$('go'); b.disabled=true; b.textContent='جاري التفعيل…';
+  try{
+    var r = await call('apiActivate', [TOKEN, p1]);
+    if(r && r.error) throw new Error(r.error);
+    if(!r || !r.token) throw new Error('حصلت مشكلة، جرب تاني');
+    try{ localStorage.setItem('ag_token', r.token); }catch(e){}
+    show('done');
+    setTimeout(function(){ location.href='./'; }, 1200);
+  }catch(e){
+    err(e.message || 'حصلت مشكلة، جرب تاني');
+    b.disabled=false; b.textContent='تفعيل الحساب';
+  }
+}
+
+$('go').addEventListener('click', submit);
+$('p2').addEventListener('keydown', function(e){ if(e.key === 'Enter') submit(); });
+boot();
+</script>
+</body>
+</html>
