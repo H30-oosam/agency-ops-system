@@ -118,6 +118,15 @@ table.tbl tr.click:hover{background:#f8fbfb}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;
   padding:10px 16px;border-radius:999px;font-size:13.5px;z-index:90;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 .toast.err{background:#b91c1c}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip2{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:12.5px;color:#334155}
+.chip2.on{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin-top:10px}
+.step{display:flex;align-items:center;gap:7px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12.5px;color:#334155;text-align:right;width:100%}
+.step .dot{width:17px;height:17px;border-radius:50%;border:2px solid #cbd5e1;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff;font-weight:700}
+.step.on{border-color:#86efac;background:#f0fdf4;color:#166534}
+.step.on .dot{background:#16a34a;border-color:#16a34a}
+.kpi.tap{cursor:pointer}
 .small{font-size:12px;color:var(--muted)}
 </style>
 </head>
@@ -255,6 +264,9 @@ var NAV = [
   {k:'team',  t:'الفريق'},
   {k:'clients',t:'العملاء'},
   {k:'contracts',t:'العقود'},
+  {k:'onb',   t:'الأونبوردنج'},
+  {k:'projects',t:'المشاريع'},
+  {k:'tasks', t:'المهام'},
   {k:'settings',t:'الإعدادات'}
 ];
 
@@ -291,6 +303,9 @@ function go(k){
   else if(k==='team') renderTeam();
   else if(k==='clients') renderClients();
   else if(k==='contracts') renderContracts();
+  else if(k==='onb') renderOnb();
+  else if(k==='projects') renderProjects();
+  else if(k==='tasks') renderTasks();
   else if(k==='settings') renderSettings();
 }
 
@@ -300,6 +315,7 @@ async function renderDash(){
   var d;
   try{ d = await api('apiDashboard'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
   var k=d.kpis;
+  var ws=null; try{ ws = await api('apiWorkSummary'); }catch(e){}
   var revPct = k.targetRevenue>0 ? Math.min(100, Math.round(k.monthlyRevenue/k.targetRevenue*100)) : 0;
   var cliPct = k.targetClients>0 ? Math.min(100, Math.round(k.activeClients/k.targetClients*100)) : 0;
   var h='';
@@ -313,6 +329,15 @@ async function renderDash(){
   h+=kpi('عقود سارية', nf(k.activeContracts), 'من إجمالي '+k.contracts);
   h+=kpi('فريق العمل', nf(k.team), 'أعضاء مسجلين');
   h+='</div>';
+
+  if(ws){
+    h+='<div class="card"><h3>تشغيل النهاردة</h3><div class="body"><div class="wstrip">';
+    h+=strip('مهام مفتوحة', ws.tasksOpen, 'من '+nf(ws.tasksTotal), 'tasks');
+    h+=strip('مهام متأخرة', ws.tasksLate, ws.tasksLate?'محتاجة متابعة':'مفيش تأخير', 'tasks', ws.tasksLate?'bad':'good');
+    h+=strip('مشاريع جارية', ws.projectsActive, 'من '+nf(ws.projectsTotal), 'projects');
+    h+=strip('أونبوردنج ناقص', ws.onboardingPending, 'من '+nf(ws.onboardingTotal), 'onb', ws.onboardingPending?'warn':'good');
+    h+='</div></div></div>';
+  }
 
   h+='<div class="card"><h3>الأهداف الشهرية</h3><div class="body">';
   h+=goalRow('هدف الإيراد', k.monthlyRevenue, k.targetRevenue, revPct);
@@ -344,8 +369,12 @@ async function renderDash(){
     h+='<div style="margin-bottom:9px"><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px"><span>'+esc(st)+'</span><span class="small">'+d.byStatus[st]+' عميل</span></div><div class="bar"><i style="width:'+pct+'%"></i></div></div>';
   });
   h+='</div></div>';
-  h+='<div class="foot-note">المرحلة 1: الدخول والصلاحيات، لوحة الإدارة، الفريق، العملاء، العقود</div>';
+  h+='<div class="foot-note">المرحلة 1 و2: الدخول والصلاحيات، لوحة الإدارة، الفريق، العملاء، العقود، الأونبوردنج، المشاريع، المهام</div>';
   m.innerHTML=h;
+  m.querySelectorAll('[data-go]').forEach(function(el){ el.onclick=function(){ go(el.getAttribute('data-go')); }; });
+}
+function strip(lbl,val,hint,screen,cls){
+  return '<div class="kpi tap '+(cls||'')+'" data-go="'+esc(screen)+'"><div class="lbl">'+esc(lbl)+'</div><div class="val">'+esc(nf(val))+'</div><div class="hint2">'+esc(hint)+'</div></div>';
 }
 function kpi(lbl,val,hint,cls){
   return '<div class="kpi '+(cls||'')+'"><div class="lbl">'+esc(lbl)+'</div><div class="val">'+esc(val)+'</div>'+(hint?'<div class="hint2">'+esc(hint)+'</div>':'')+'</div>';
@@ -552,6 +581,231 @@ async function renderSettings(){
 }
 function fld(id,label,val){
   return '<div class="field"><label>'+esc(label)+'</label><input id="'+id+'" value="'+esc(val)+'"></div>';
+}
+
+/* ============ الأونبوردنج ============ */
+var ONB_STEPS=['توقيع العقد','استلام الملفات','الوصول للحسابات','خطة المحتوى','الموافقات','الحملات','التقرير الأول'];
+function stepDone(v){ v=String(v||'').trim(); return v==='تم'||v==='نعم'||v==='✓'||v==='TRUE'||v==='1'; }
+
+async function renderOnb(){
+  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var rows, clients;
+  try{ rows=await api('apiOnboarding'); clients=await api('apiClients'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
+  var ready=0; rows.forEach(function(r){ if(r.readiness>=100) ready++; });
+  var h='<div class="sec-title"><h2>الأونبوردنج</h2><div class="tools"><button class="btn small" id="addOnb">+ أونبوردنج جديد</button></div></div>';
+  h+='<div class="kpis">';
+  h+=kpi('عملاء في الأونبوردنج', nf(rows.length), '');
+  h+=kpi('جاهزين 100%', nf(ready), '', 'good');
+  h+=kpi('لسه ناقصين', nf(rows.length-ready), (rows.length-ready)?'محتاجين متابعة':'كله تمام', (rows.length-ready)?'warn':'good');
+  h+='</div>';
+  if(!rows.length){ h+='<div class="card"><div class="empty">مفيش عملاء في الأونبوردنج لسه. اضغط «أونبوردنج جديد».</div></div>'; }
+  rows.forEach(function(r){
+    var cls = r.readiness>=100?'':(r.readiness>=50?'low':'bad');
+    h+='<div class="card"><h3>'+esc(r.client||r.clientCode||'—')+' <span class="small">'+esc(r.code)+'</span></h3><div class="body">';
+    h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;margin-bottom:5px;flex-wrap:wrap"><span>الجاهزية '+r.readiness+'%'+(r.start?' • بدأ '+esc(r.start):'')+'</span><span style="display:flex;gap:6px;align-items:center">'+badge(r.status)+'<button class="btn small ghost" data-onb="'+esc(r.code)+'">تعديل</button></span></div>';
+    h+='<div class="bar"><i class="'+cls+'" style="width:'+r.readiness+'%"></i></div>';
+    h+='<div class="steps">';
+    ONB_STEPS.forEach(function(s){
+      var done=stepDone(r.steps[s]);
+      h+='<button class="step'+(done?' on':'')+'" data-step="'+esc(r.code)+'|'+esc(s)+'"><span class="dot">'+(done?'✓':'')+'</span><span>'+esc(s)+'</span></button>';
+    });
+    h+='</div>';
+    if(r.notes) h+='<div class="small" style="margin-top:8px">'+esc(r.notes)+'</div>';
+    h+='</div></div>';
+  });
+  m.innerHTML=h;
+  $('addOnb').onclick=function(){ onbForm(null,clients); };
+  m.querySelectorAll('[data-onb]').forEach(function(el){
+    el.onclick=function(){ var c=el.getAttribute('data-onb'); onbForm(rows.filter(function(x){return x.code===c;})[0],clients); };
+  });
+  m.querySelectorAll('[data-step]').forEach(function(el){
+    el.onclick=async function(){
+      var p=el.getAttribute('data-step').split('|'); var code=p[0], step=p[1];
+      var rec=rows.filter(function(x){return x.code===code;})[0]; if(!rec) return;
+      var steps={}; ONB_STEPS.forEach(function(s){ steps[s]=rec.steps[s]||''; });
+      var done=stepDone(steps[step]); steps[step]= done?'':'تم';
+      el.disabled=true;
+      try{
+        await api('apiSaveOnboarding',{code:rec.code,clientCode:rec.clientCode,client:rec.client,start:rec.start,status:rec.status,notes:rec.notes,steps:steps});
+        renderOnb();
+      }catch(e){ toast(e.message,true); el.disabled=false; }
+    };
+  });
+}
+
+function onbForm(rec, clients){
+  var cl=(clients||[]).map(function(c){return c.code+' — '+c.brand;});
+  var f=[
+    {k:'clientPick',l:'العميل',t:'select',list:cl,span:2},
+    {k:'start',l:'تاريخ البدء',t:'date'},
+    {k:'status',l:'الحالة',t:'select',list:['جاري','مكتمل','متوقف']},
+    {k:'notes',l:'ملاحظات',t:'textarea',span:2}
+  ];
+  ONB_STEPS.forEach(function(s){ f.push({k:'s_'+s,l:s,t:'select',list:['تم','لسه']}); });
+  var vals = rec ? {clientPick:rec.clientCode+' — '+rec.client, start:rec.start, status:rec.status||'جاري', notes:rec.notes} : {status:'جاري'};
+  if(rec) ONB_STEPS.forEach(function(s){ vals['s_'+s]= stepDone(rec.steps[s])?'تم':'لسه'; });
+  openForm(rec?'تعديل الأونبوردنج':'أونبوردنج جديد', f, vals, async function(v){
+    var pick=String(v.clientPick||''); var i=pick.indexOf(' — ');
+    if(i<0) throw new Error('اختار العميل');
+    var steps={}; ONB_STEPS.forEach(function(s){ steps[s]= v['s_'+s]==='تم'?'تم':''; });
+    await api('apiSaveOnboarding',{code:rec?rec.code:'',clientCode:pick.substring(0,i),client:pick.substring(i+3),start:v.start,status:v.status||'جاري',notes:v.notes,steps:steps});
+    toast(rec?'تم تحديث الأونبوردنج':'تم إضافة الأونبوردنج');
+    renderOnb();
+  });
+}
+
+/* ============ المشاريع ============ */
+async function renderProjects(){
+  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var rows, clients;
+  try{ rows=await api('apiProjects'); clients=await api('apiClients'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
+  var active=0, doneP=0;
+  rows.forEach(function(r){ if(r.status==='جاري'||r.status==='نشط') active++; if(r.progress>=100) doneP++; });
+  var h='<div class="sec-title"><h2>المشاريع</h2><div class="tools"><button class="btn small" id="addPrj">+ مشروع جديد</button></div></div>';
+  h+='<div class="kpis">';
+  h+=kpi('إجمالي المشاريع', nf(rows.length), '');
+  h+=kpi('جارية', nf(active), '');
+  h+=kpi('خلصت 100%', nf(doneP), '', 'good');
+  h+='</div>';
+  if(!rows.length){ h+='<div class="card"><div class="empty">مفيش مشاريع لسه. اضغط «مشروع جديد».</div></div>'; }
+  else{
+    h+='<div class="card"><div class="tbl-wrap only-desk"><table class="tbl"><tr><th>الكود</th><th>المشروع</th><th>العميل</th><th>مدير المشروع</th><th>المهام</th><th>الإنجاز</th><th>الحالة</th><th>ينتهي</th><th></th></tr>';
+    rows.forEach(function(r){
+      var cls=r.progress>=100?'':(r.progress>=50?'low':'bad');
+      h+='<tr><td>'+esc(r.code)+'</td><td>'+esc(r.name)+'</td><td>'+esc(r.client||'—')+'</td><td>'+esc(r.manager||'—')+'</td><td>'+nf(r.tasksDone)+' / '+nf(r.tasksTotal)+'</td>';
+      h+='<td><div style="display:flex;align-items:center;gap:6px"><div class="bar" style="width:64px"><i class="'+cls+'" style="width:'+r.progress+'%"></i></div><span class="small">'+r.progress+'%</span></div></td>';
+      h+='<td>'+badge(r.status)+'</td><td>'+esc(r.end||'—')+'</td><td><button class="btn small ghost" data-edit="'+esc(r.code)+'">تعديل</button></td></tr>';
+    });
+    h+='</table></div><div class="body only-mob">';
+    rows.forEach(function(r){
+      var cls=r.progress>=100?'':(r.progress>=50?'low':'bad');
+      h+='<div class="mob-card" data-edit="'+esc(r.code)+'"><div class="r1"><div><div class="nm">'+esc(r.name)+'</div><div class="sub">'+esc(r.client||'—')+' • '+esc(r.code)+'</div></div>'+badge(r.status)+'</div>';
+      h+='<div class="r2"><span>الإنجاز '+r.progress+'%</span><span>المهام '+nf(r.tasksDone)+' / '+nf(r.tasksTotal)+'</span><span>'+esc(r.manager||'—')+'</span></div>';
+      h+='<div class="bar" style="margin-top:7px"><i class="'+cls+'" style="width:'+r.progress+'%"></i></div></div>';
+    });
+    h+='</div></div>';
+  }
+  m.innerHTML=h;
+  $('addPrj').onclick=function(){ projectForm(null,clients); };
+  m.querySelectorAll('[data-edit]').forEach(function(el){
+    el.onclick=function(){ var c=el.getAttribute('data-edit'); projectForm(rows.filter(function(x){return x.code===c;})[0],clients); };
+  });
+}
+
+function projectForm(rec, clients){
+  var cl=(clients||[]).map(function(c){return c.code+' — '+c.brand;});
+  var f=[
+    {k:'name',l:'اسم المشروع',t:'text',req:1,span:2},
+    {k:'clientPick',l:'العميل',t:'select',list:cl,span:2},
+    {k:'manager',l:'مدير المشروع',t:'select',list:(S.boot.teamNames||[])},
+    {k:'status',l:'الحالة',t:'select',list:['جاري','نشط','مكتمل','متوقف']},
+    {k:'start',l:'تاريخ البداية',t:'date'},
+    {k:'end',l:'تاريخ النهاية',t:'date'},
+    {k:'progress',l:'نسبة الإنجاز (لو مفيش مهام)',t:'number'},
+    {k:'notes',l:'ملاحظات',t:'textarea',span:2}
+  ];
+  var vals = rec ? {name:rec.name, clientPick:rec.clientCode+' — '+rec.client, manager:rec.manager, status:rec.status, start:rec.start, end:rec.end, progress:rec.storedProgress, notes:rec.notes} : {status:'جاري'};
+  openForm(rec?'تعديل مشروع':'مشروع جديد', f, vals, async function(v){
+    var pick=String(v.clientPick||''); var i=pick.indexOf(' — ');
+    var o={code:rec?rec.code:'',name:v.name,manager:v.manager,status:v.status,start:v.start,end:v.end,progress:v.progress,notes:v.notes};
+    if(i>=0){ o.clientCode=pick.substring(0,i); o.client=pick.substring(i+3); }
+    await api('apiSaveProject', o);
+    toast(rec?'تم تحديث المشروع':'تم إضافة المشروع');
+    renderProjects();
+  }, rec ? async function(){ if(!confirm('متأكد من حذف المشروع؟')) return; await api('apiDeleteProject', rec.code); toast('تم الحذف'); renderProjects(); } : null);
+}
+
+/* ============ المهام ============ */
+var TASK_FILTER='open';
+async function renderTasks(){
+  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var rows, projects;
+  try{ rows=await api('apiTasks'); projects=await api('apiProjects'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
+  var open=0, late=0, done=0;
+  rows.forEach(function(r){ var c=(r.status==='مكتمل'||r.status==='تم'); if(c) done++; else open++; if(r.late) late++; });
+  var h='<div class="sec-title"><h2>المهام</h2><div class="tools"><button class="btn small" id="addTask">+ مهمة جديدة</button></div></div>';
+  h+='<div class="kpis">';
+  h+=kpi('مهام مفتوحة', nf(open), 'من '+nf(rows.length));
+  h+=kpi('متأخرة', nf(late), late?'محتاجة متابعة':'مفيش تأخير', late?'bad':'good');
+  h+=kpi('خلصت', nf(done), '', 'good');
+  h+='</div>';
+  h+='<div class="chips" style="margin-bottom:12px">';
+  [['open','المفتوحة'],['late','المتأخرة'],['done','المكتملة'],['all','الكل']].forEach(function(x){
+    h+='<button class="chip2'+(TASK_FILTER===x[0]?' on':'')+'" data-f="'+x[0]+'">'+x[1]+'</button>';
+  });
+  h+='</div>';
+  var list=rows.filter(function(r){
+    var c=(r.status==='مكتمل'||r.status==='تم');
+    if(TASK_FILTER==='open') return !c;
+    if(TASK_FILTER==='late') return r.late;
+    if(TASK_FILTER==='done') return c;
+    return true;
+  });
+  if(!list.length){ h+='<div class="card"><div class="empty">مفيش مهام في الفلتر ده.</div></div>'; }
+  else{
+    h+='<div class="card"><div class="tbl-wrap only-desk"><table class="tbl"><tr><th>الكود</th><th>المهمة</th><th>المشروع</th><th>القسم</th><th>المسؤول</th><th>التسليم</th><th>الأولوية</th><th>الحالة</th><th></th></tr>';
+    list.forEach(function(r){
+      var dl = r.due ? (r.late ? '<span style="color:#b91c1c;font-weight:600">'+esc(r.due)+' (متأخرة)</span>' : esc(r.due)+(r.daysLeft!==null?' <span class="small">('+r.daysLeft+' يوم)</span>':'')) : '—';
+      h+='<tr><td>'+esc(r.code)+'</td><td>'+esc(r.task)+'</td><td>'+esc(r.projectCode||'—')+'</td><td>'+esc(r.dept||'—')+'</td><td>'+esc(r.owner||'—')+'</td><td>'+dl+'</td><td>'+esc(r.priority||'—')+'</td><td>'+badge(r.status)+'</td>';
+      h+='<td style="display:flex;gap:5px"><button class="btn small ghost" data-edit="'+esc(r.code)+'">تعديل</button>'+((r.status==='مكتمل'||r.status==='تم')?'':'<button class="btn small" data-done="'+esc(r.code)+'">تم</button>')+'</td></tr>';
+    });
+    h+='</table></div><div class="body only-mob">';
+    list.forEach(function(r){
+      var dl = r.due ? (r.late ? '<span style="color:#b91c1c;font-weight:600">متأخرة • '+esc(r.due)+'</span>' : 'تسليم '+esc(r.due)) : 'بدون تاريخ';
+      h+='<div class="mob-card"><div class="r1"><div><div class="nm">'+esc(r.task)+'</div><div class="sub">'+esc(r.code)+' • '+esc(r.owner||'—')+'</div></div>'+badge(r.status)+'</div>';
+      h+='<div class="r2"><span>'+dl+'</span><span>'+esc(r.dept||'—')+'</span><span>'+esc(r.priority||'—')+'</span></div>';
+      h+='<div style="display:flex;gap:6px;margin-top:8px"><button class="btn small ghost" data-edit="'+esc(r.code)+'">تعديل</button>'+((r.status==='مكتمل'||r.status==='تم')?'':'<button class="btn small" data-done="'+esc(r.code)+'">تم</button>')+'</div></div>';
+    });
+    h+='</div></div>';
+  }
+  m.innerHTML=h;
+  $('addTask').onclick=function(){ taskForm(null,projects); };
+  m.querySelectorAll('[data-f]').forEach(function(el){
+    el.onclick=function(){ TASK_FILTER=el.getAttribute('data-f'); renderTasks(); };
+  });
+  m.querySelectorAll('[data-edit]').forEach(function(el){
+    el.onclick=function(ev){ ev.stopPropagation(); var c=el.getAttribute('data-edit'); taskForm(rows.filter(function(x){return x.code===c;})[0],projects); };
+  });
+  m.querySelectorAll('[data-done]').forEach(function(el){
+    el.onclick=async function(ev){
+      ev.stopPropagation();
+      var c=el.getAttribute('data-done'); var rec=rows.filter(function(x){return x.code===c;})[0]; if(!rec) return;
+      el.disabled=true;
+      try{
+        await api('apiSaveTask',{code:rec.code,task:rec.task,projectCode:rec.projectCode,client:rec.client,dept:rec.dept,owner:rec.owner,start:rec.start,due:rec.due,status:'مكتمل',priority:rec.priority,notes:rec.notes});
+        toast('المهمة اتقفلت ✓'); renderTasks();
+      }catch(e){ toast(e.message,true); el.disabled=false; }
+    };
+  });
+}
+
+function taskForm(rec, projects){
+  var L=S.boot.lists||{};
+  var pj=(projects||[]).map(function(p){return p.code+' — '+p.name;});
+  var f=[
+    {k:'task',l:'المهمة',t:'text',req:1,span:2},
+    {k:'projectPick',l:'المشروع',t:'select',list:pj,span:2},
+    {k:'dept',l:'القسم',t:'select',list:L['الأقسام']||[]},
+    {k:'owner',l:'المسؤول',t:'select',list:(S.boot.teamNames||[])},
+    {k:'start',l:'تاريخ البدء',t:'date'},
+    {k:'due',l:'تاريخ التسليم',t:'date'},
+    {k:'status',l:'الحالة',t:'select',list:L['حالات المهمة']||['جديد','جاري التنفيذ','مراجعة','مكتمل']},
+    {k:'priority',l:'الأولوية',t:'select',list:L['الأولويات']||['عالية','متوسطة','منخفضة']},
+    {k:'notes',l:'ملاحظات',t:'textarea',span:2}
+  ];
+  var vals = rec ? {task:rec.task, projectPick:rec.projectCode?rec.projectCode+' — '+((projects||[]).filter(function(p){return p.code===rec.projectCode;})[0]||{}).name:'', dept:rec.dept, owner:rec.owner, start:rec.start, due:rec.due, status:rec.status, priority:rec.priority, notes:rec.notes} : {status:'جديد', priority:'متوسطة'};
+  openForm(rec?'تعديل مهمة':'مهمة جديدة', f, vals, async function(v){
+    var pick=String(v.projectPick||''); var i=pick.indexOf(' — ');
+    var o={code:rec?rec.code:'',task:v.task,dept:v.dept,owner:v.owner,start:v.start,due:v.due,status:v.status||'جديد',priority:v.priority||'متوسطة',notes:v.notes};
+    if(i>=0){
+      o.projectCode=pick.substring(0,i);
+      var p=(projects||[]).filter(function(x){return x.code===o.projectCode;})[0];
+      o.client = p ? p.client : (rec?rec.client:'');
+    } else if(rec){ o.projectCode=rec.projectCode; o.client=rec.client; }
+    await api('apiSaveTask', o);
+    toast(rec?'تم تحديث المهمة':'تم إضافة المهمة');
+    renderTasks();
+  }, rec ? async function(){ if(!confirm('متأكد من حذف المهمة؟')) return; await api('apiDeleteTask', rec.code); toast('تم الحذف'); renderTasks(); } : null);
 }
 
 /* ============ نموذج عام ============ */
