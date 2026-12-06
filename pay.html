@@ -145,7 +145,16 @@ function render(){
   }
 
   var ch=INFO.channels||{}, keys=Object.keys(ch), any=false, hh='';
-  keys.forEach(function(k){ if(ch[k]){ any=true; hh+='<div class="ch"><span>'+esc(k)+'</span><span class="num">'+esc(ch[k])+'</span><button class="cp" data-cp="'+esc(ch[k])+'">انسخ</button></div>'; } });
+  keys.forEach(function(k){
+    var v=ch[k]; if(!v) return; any=true;
+    var isUrl=/^https?:\/\//i.test(String(v));
+    if(isUrl){
+      var lbl = (String(k).indexOf('إنستاباي')>=0 || String(k).toLowerCase().indexOf('instapay')>=0) ? 'ادفع على إنستاباي' : 'افتح رابط الدفع';
+      hh+='<div class="ch"><span>'+esc(k)+'</span><a class="btn" style="padding:9px 16px;font-size:13.5px;text-decoration:none" href="'+esc(v)+'" target="_blank" rel="noopener">'+esc(lbl)+'</a></div>';
+    } else {
+      hh+='<div class="ch"><span>'+esc(k)+'</span><span class="num">'+esc(v)+'</span><button class="cp" data-cp="'+esc(v)+'">انسخ</button></div>';
+    }
+  });
   $('channels').innerHTML=any?hh:'<div style="color:#64748b;font-size:13.5px">الأرقام لسه مش متاحة على البوابة. كلم الإدارة تاخد بيانات التحويل.</div>';
   document.querySelectorAll('[data-cp]').forEach(function(b){
     b.onclick=function(){var v=b.getAttribute('data-cp');var ta=document.createElement('textarea');ta.value=v;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');toast('اتنسخ');}catch(e){toast('انسخه يدوي',true);}ta.remove();};
