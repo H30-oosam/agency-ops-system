@@ -226,7 +226,16 @@ table.tbl tr.click:hover{background:#f7faf8}
 <script>
 /* ============ الحالة ============ */
 var API_URL = (window.AG_CONFIG && window.AG_CONFIG.apiUrl) || '';
-var S = { token: null, user: null, boot: null, screen: 'dash', cache: {}, preDash: null };
+/* بروكسي القراءة على فيرسل: بيخفف الحمل عن Apps Script ويرجّع الرد في أجزاء من الثانية.
+   لو فشل لأي سبب، الكود بيرجع لـ Apps Script على طول. */
+var PROXY_URL = 'https://agency-ops-system.vercel.app/api/read';
+var PROXY_READS = {
+  apiPublic:1, apiBootstrap:1, apiDashboard:1, apiDashboardAll:1, apiWorkSummary:1,
+  apiTeam:1, apiTeamOptions:1, apiClients:1, apiContracts:1, apiSettings:1, apiLists:1,
+  apiOnboarding:1, apiProjects:1, apiTasks:1, apiInstallments:1, apiPayments:1,
+  apiPayroll:1, apiCommissions:1, apiListRows:1, apiUsers:1, apiPerms:1
+};
+var S = { token: null, user: null, boot: null, screen: 'dash', cache: {}, preDash: null, bust: 0 };
 
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
@@ -235,6 +244,12 @@ function money(n){ return nf(n)+' '+(S.boot && S.boot.currency ? S.boot.currency
 
 async function gs(fn){
   var args = Array.prototype.slice.call(arguments,1);
+  if(PROXY_READS[fn] && window.fetch){
+    try{
+      var pr = await fetch(PROXY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fn:fn,args:args,bust:S.bust||0})});
+      if(pr.ok) return await pr.json();
+    }catch(e){}
+  }
   var res;
   try{ res = await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args})}); }
   catch(e){ throw new Error('تعذر الاتصال بالخادم، اتأكد من الإنترنت'); }
@@ -245,6 +260,7 @@ async function api(fn){
   var args = Array.prototype.slice.call(arguments,1);
   var r = await gs.apply(null,[fn,S.token].concat(args));
   if(r && r.error) throw new Error(r.error);
+  if(!PROXY_READS[fn]) S.bust = Date.now();
   return r;
 }
 function toast(msg,isErr){
@@ -1711,4 +1727,4 @@ function openForm(title, fields, vals, onSave, onDelete){
 boot();
 </script>
 </body>
-</html>
+  </html>
