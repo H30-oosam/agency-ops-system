@@ -267,6 +267,8 @@ var NAV = [
   {k:'onb',   t:'الأونبوردنج'},
   {k:'projects',t:'المشاريع'},
   {k:'tasks', t:'المهام'},
+  {k:'installments',t:'الأقساط'},
+  {k:'payments',t:'المدفوعات'},
   {k:'settings',t:'الإعدادات'}
 ];
 
@@ -306,6 +308,8 @@ function go(k){
   else if(k==='onb') renderOnb();
   else if(k==='projects') renderProjects();
   else if(k==='tasks') renderTasks();
+  else if(k==='installments') renderInstallments();
+  else if(k==='payments') renderPayments();
   else if(k==='settings') renderSettings();
 }
 
@@ -560,11 +564,16 @@ async function renderSettings(){
   h+=fld('st_paymentTerms','شروط السداد الافتراضية',s.paymentTerms||'');
   h+=fld('st_contentDeadlineDay','آخر يوم لخطة المحتوى',s.contentDeadlineDay||'');
   h+=fld('st_reportCadence','دورية التقارير',s.reportCadence||'');
+  h+=fld('st_receiptPrefix','بادئة رقم الإيصال',s.receiptPrefix||'RCP');
+  h+=fld('st_fawryNumber','رقم فوري',s.fawryNumber||'');
+  h+=fld('st_instapayNumber','عنوان إنستاباي',s.instapayNumber||'');
+  h+=fld('st_vodafoneCashNumber','رقم فودافون كاش',s.vodafoneCashNumber||'');
+  h+=fld('st_etisalatCashNumber','رقم اتصالات كاش',s.etisalatCashNumber||'');
   h+='</div><div class="form-actions"><button class="btn" id="saveSet">حفظ الإعدادات</button></div></div></div>';
   h+='<div class="foot-note">اسم الشركة بيتغير من هنا في أي وقت.</div>';
   m.innerHTML=h;
   $('saveSet').onclick=async function(){
-    var keys=['companyName','currency','targetRevenue','targetClients','paymentTerms','contentDeadlineDay','reportCadence'];
+    var keys=['companyName','currency','targetRevenue','targetClients','paymentTerms','contentDeadlineDay','reportCadence','receiptPrefix','fawryNumber','instapayNumber','vodafoneCashNumber','etisalatCashNumber'];
     var o={};
     keys.forEach(function(k){ o[k]=$('st_'+k).value; });
     this.disabled=true; this.textContent='جاري الحفظ…';
@@ -806,6 +815,186 @@ function taskForm(rec, projects){
     toast(rec?'تم تحديث المهمة':'تم إضافة المهمة');
     renderTasks();
   }, rec ? async function(){ if(!confirm('متأكد من حذف المهمة؟')) return; await api('apiDeleteTask', rec.code); toast('تم الحذف'); renderTasks(); } : null);
+}
+
+/* ============ الأقساط ============ */
+async function renderInstallments(){
+  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var rows, clients;
+  try{ rows=await api('apiInstallments'); clients=await api('apiClients'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
+  var tt=0,tp=0;
+  rows.forEach(function(r){ tt+=Number(r.total||0); tp+=Number(r.paid||0); });
+  var h='<div class="sec-title"><h2>الأقساط</h2><div class="tools"><button class="btn small" id="addIns">+ قسط / برنامج جديد</button></div></div>';
+  h+='<div class="kpis">';
+  h+=kpi('إجمالي المستحق', money(tt), nf(rows.length)+' سجل');
+  h+=kpi('المحصّل', money(tp), '', 'good');
+  h+=kpi('المتبقي', money(tt-tp), (tt-tp)>0?'محتاج متابعة':'كله محصّل', (tt-tp)>0?'warn':'good');
+  h+='</div>';
+  if(!rows.length){ h+='<div class="card"><div class="empty">مفيش أقساط مسجلة. اضغط «قسط / برنامج جديد».</div></div>'; }
+  else{
+    h+='<div class="card"><div class="tbl-wrap only-desk"><table class="tbl"><tr><th>الكود</th><th>العميل</th><th>البرنامج / العقد</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th><th>تاريخ القسط</th><th>الحالة</th><th></th></tr>';
+    rows.forEach(function(r){
+      h+='<tr><td>'+esc(r.code)+'</td><td>'+esc(r.client)+'</td><td>'+esc(r.program||'—')+'</td><td>'+money(r.total)+'</td><td>'+money(r.paid)+'</td><td>'+money(r.remaining)+'</td><td>'+esc(r.dueDate||'—')+'</td><td>'+badge(r.status)+'</td>';
+      h+='<td style="display:flex;gap:5px"><button class="btn small" data-pay="'+esc(r.code)+'">تحصيل</button><button class="btn small ghost" data-edit="'+esc(r.code)+'">تعديل</button></td></tr>';
+    });
+    h+='</table></div><div class="body only-mob">';
+    rows.forEach(function(r){
+      h+='<div class="mob-card"><div class="r1"><div><div class="nm">'+esc(r.client)+'</div><div class="sub">'+esc(r.program||'—')+' • '+esc(r.code)+'</div></div>'+badge(r.status)+'</div>';
+      h+='<div class="r2"><span>الإجمالي '+money(r.total)+'</span><span>مدفوع '+money(r.paid)+'</span><span>متبقي '+money(r.remaining)+'</span></div>';
+      var pct = r.total>0 ? Math.round(r.paid/r.total*100) : 0;
+      h+='<div class="bar" style="margin-top:7px"><i style="width:'+pct+'%"></i></div>';
+      h+='<div style="display:flex;gap:6px;margin-top:8px"><button class="btn small" data-pay="'+esc(r.code)+'">تحصيل</button><button class="btn small ghost" data-edit="'+esc(r.code)+'">تعديل</button></div></div>';
+    });
+    h+='</div></div>';
+  }
+  h+='<div class="foot-note">العميل بيشوف نفس الأرقام من بوابة الدفع اللي تبعتهاله من شاشة المدفوعات.</div>';
+  m.innerHTML=h;
+  $('addIns').onclick=function(){ insForm(null,clients); };
+  m.querySelectorAll('[data-edit]').forEach(function(el){
+    el.onclick=function(ev){ ev.stopPropagation(); var c=el.getAttribute('data-edit'); insForm(rows.filter(function(x){return x.code===c;})[0],clients); };
+  });
+  m.querySelectorAll('[data-pay]').forEach(function(el){
+    el.onclick=async function(ev){
+      ev.stopPropagation();
+      var c=el.getAttribute('data-pay'); var rec=rows.filter(function(x){return x.code===c;})[0]; if(!rec) return;
+      var v=window.prompt('المبلغ اللي اتحصّل ('+rec.client+' • متبقي '+rec.remaining+'):', rec.remaining);
+      if(v===null) return;
+      el.disabled=true;
+      try{ await api('apiInstallmentPay', rec.code, v); toast('تم تسجيل التحصيل'); renderInstallments(); }
+      catch(e){ toast(e.message,true); el.disabled=false; }
+    };
+  });
+}
+
+function insForm(rec, clients){
+  var cl=(clients||[]).map(function(c){return c.brand;});
+  var f=[
+    {k:'client',l:'العميل',t:'select',list:cl,span:2,req:1},
+    {k:'program',l:'البرنامج / العقد',t:'text',span:2},
+    {k:'total',l:'الإجمالي',t:'number',req:1},
+    {k:'paid',l:'المدفوع لحد دلوقتي',t:'number'},
+    {k:'dueDate',l:'تاريخ القسط',t:'date'},
+    {k:'notes',l:'ملاحظات',t:'textarea',span:2}
+  ];
+  var vals = rec ? {client:rec.client,program:rec.program,total:rec.total,paid:rec.paid,dueDate:rec.dueDate,notes:rec.notes} : {};
+  openForm(rec?'تعديل القسط':'قسط جديد', f, vals, async function(v){
+    await api('apiSaveInstallment',{code:rec?rec.code:'',client:v.client,program:v.program,total:v.total,paid:v.paid||0,dueDate:v.dueDate,notes:v.notes});
+    toast(rec?'تم التحديث':'تمت الإضافة'); renderInstallments();
+  }, rec ? async function(){ if(!confirm('متأكد من حذف السجل؟')) return; await api('apiDeleteInstallment', rec.code); toast('تم الحذف'); renderInstallments(); } : null);
+}
+
+/* ============ المدفوعات + بوابة الدفع ============ */
+function portalBase(){ return location.origin + location.pathname.replace(/index\.html$/,'').replace(/\/$/,''); }
+function portalUrl(tk){ return portalBase() + '/pay.html?t=' + encodeURIComponent(tk); }
+
+async function renderPayments(){
+  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var rows, clients;
+  try{ rows=await api('apiPayments'); clients=await api('apiClients'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
+  var pending=rows.filter(function(r){return r.status==='بانتظار التأكيد';});
+  var confirmed=rows.filter(function(r){return r.status==='مؤكد';});
+  var sumConf=0; confirmed.forEach(function(r){ sumConf+=Number(r.amount||0); });
+  var h='<div class="sec-title"><h2>المدفوعات</h2><div class="tools"><span class="small">تأكيد تحويلات العملاء وإصدار الإيصالات</span></div></div>';
+  h+='<div class="kpis">';
+  h+=kpi('بانتظار التأكيد', nf(pending.length), pending.length?'محتاجة مراجعة':'مفيش جديد', pending.length?'warn':'good');
+  h+=kpi('مدفوعات مؤكدة', nf(confirmed.length), '', 'good');
+  h+=kpi('إجمالي المؤكد', money(sumConf), '');
+  h+='</div>';
+
+  h+='<div class="card"><h3>بانتظار التأكيد</h3>';
+  if(!pending.length) h+='<div class="empty">مفيش تحويلات مستنية.</div>';
+  else{
+    h+='<div class="body">';
+    pending.forEach(function(r){
+      h+='<div class="mob-card" style="margin-bottom:10px"><div class="r1"><div><div class="nm">'+esc(r.client)+'</div><div class="sub">'+esc(r.ref)+' • '+esc(r.method)+' • '+esc(r.date||'')+'</div></div><span class="badge open">'+money(r.amount)+'</span></div>';
+      h+='<div class="r2">';
+      if(r.proof) h+='<a href="'+esc(r.proof)+'" target="_blank" rel="noopener">صورة الإثبات</a>';
+      if(r.notes) h+='<span>'+esc(r.notes)+'</span>';
+      h+='</div>';
+      h+='<div style="display:flex;gap:6px;margin-top:9px"><button class="btn small" data-ok="'+esc(r.ref)+'">تأكيد وإصدار إيصال</button><button class="btn small danger" data-no="'+esc(r.ref)+'">رفض</button></div></div>';
+    });
+    h+='</div>';
+  }
+  h+='</div>';
+
+  h+='<div class="card"><h3>المدفوعات المؤكدة</h3>';
+  if(!confirmed.length) h+='<div class="empty">مفيش مدفوعات مؤكدة لسه.</div>';
+  else{
+    h+='<div class="tbl-wrap only-desk"><table class="tbl"><tr><th>الإيصال</th><th>العميل</th><th>المبلغ</th><th>الطريقة</th><th>التاريخ</th><th>أكده</th><th></th></tr>';
+    confirmed.forEach(function(r){
+      h+='<tr><td>'+esc(r.receipt||'—')+'</td><td>'+esc(r.client)+'</td><td>'+money(r.amount)+'</td><td>'+esc(r.method)+'</td><td>'+esc(r.date||'—')+'</td><td>'+esc(r.by||'—')+'</td><td><button class="btn small ghost" data-rcp="'+esc(r.ref)+'">الإيصال</button></td></tr>';
+    });
+    h+='</table></div><div class="body only-mob">';
+    confirmed.forEach(function(r){
+      h+='<div class="mob-card"><div class="r1"><div><div class="nm">'+esc(r.client)+'</div><div class="sub">'+esc(r.receipt||'—')+' • '+esc(r.method)+'</div></div><span class="badge done">'+money(r.amount)+'</span></div>';
+      h+='<div style="margin-top:8px"><button class="btn small ghost" data-rcp="'+esc(r.ref)+'">الإيصال</button></div></div>';
+    });
+    h+='</div>';
+  }
+  h+='</div>';
+
+  h+='<div class="card"><h3>بوابة دفع العملاء</h3><div class="body"><p class="small" style="margin-top:0">اعمل رابط خاص لكل عميل وابعتهوله. بيفتح من غير تسجيل دخول، بيشوف المتبقي عليه، بيحوّل على قنواتك، وبيرفع صورة التحويل. بعد ما تأكد الدفعة من فوق، بيظهرله إيصال برقم مسلسل.</p>';
+  if(!(clients||[]).length) h+='<div class="empty">ضيف عميل الأول من شاشة العملاء.</div>';
+  else{
+    h+='<div class="tbl-wrap only-desk"><table class="tbl"><tr><th>العميل</th><th>الحالة</th><th>الرابط</th></tr>';
+    clients.forEach(function(c){
+      h+='<tr><td>'+esc(c.brand)+'</td><td>'+badge(c.status)+'</td><td><button class="btn small" data-link="'+esc(c.code)+'">اعمل / اعرض الرابط</button></td></tr>';
+    });
+    h+='</table></div><div class="only-mob">';
+    clients.forEach(function(c){
+      h+='<div class="mob-card"><div class="r1"><div class="nm">'+esc(c.brand)+'</div>'+badge(c.status)+'</div><div style="margin-top:8px"><button class="btn small" data-link="'+esc(c.code)+'">اعمل / اعرض الرابط</button></div></div>';
+    });
+    h+='</div>';
+  }
+  h+='<div id="linkBox" style="margin-top:12px"></div></div></div>';
+  m.innerHTML=h;
+
+  m.querySelectorAll('[data-ok]').forEach(function(el){
+    el.onclick=async function(){
+      el.disabled=true;
+      try{ var r=await api('apiConfirmPayment', el.getAttribute('data-ok')); toast('تم التأكيد • إيصال '+r.receipt); renderPayments(); }
+      catch(e){ toast(e.message,true); el.disabled=false; }
+    };
+  });
+  m.querySelectorAll('[data-no]').forEach(function(el){
+    el.onclick=async function(){
+      var note=window.prompt('سبب الرفض (اختياري):','');
+      if(note===null) return;
+      el.disabled=true;
+      try{ await api('apiRejectPayment', el.getAttribute('data-no'), note); toast('تم الرفض'); renderPayments(); }
+      catch(e){ toast(e.message,true); el.disabled=false; }
+    };
+  });
+  m.querySelectorAll('[data-rcp]').forEach(function(el){
+    el.onclick=function(){ openReceipt(el.getAttribute('data-rcp')); };
+  });
+  m.querySelectorAll('[data-link]').forEach(function(el){
+    el.onclick=async function(){
+      el.disabled=true;
+      try{
+        var r=await api('apiPortalLink', el.getAttribute('data-link'));
+        var u=portalUrl(r.token);
+        $('linkBox').innerHTML='<div class="card"><h3>رابط بوابة '+esc(r.client)+'</h3><div class="body"><input id="plUrl" value="'+esc(u)+'" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:10px" readonly><div style="display:flex;gap:8px;margin-top:9px"><button class="btn small" id="plCopy">انسخ الرابط</button><a class="btn small ghost" href="'+esc(u)+'" target="_blank" rel="noopener">افتح</a></div><div class="small" style="margin-top:8px">الرابط ده خاص بالعميل — أي حد معاه يقدر يفتحه، فمتبعتوش لحد تاني.</div></div></div>';
+        $('plCopy').onclick=function(){ var i=$('plUrl'); i.select(); try{document.execCommand('copy');toast('اتنسخ');}catch(e){toast('انسخه يدوي',true);} };
+      }catch(e){ toast(e.message,true); }
+      el.disabled=false;
+    };
+  });
+}
+
+async function openReceipt(ref){
+  try{
+    var rows=await api('apiPayments');
+    var r=rows.filter(function(x){return x.ref===ref;})[0];
+    if(!r){ toast('الدفعة مش موجودة',true); return; }
+    var cl=await api('apiClients');
+    var c=cl.filter(function(x){return x.brand===r.client;})[0];
+    if(!c){ toast('العميل مش موجود',true); return; }
+    var p=await api('apiPortalLink', c.code);
+    var url=portalBase()+'/receipt.html?t='+encodeURIComponent(p.token)+'&ref='+encodeURIComponent(ref);
+    var w=window.open(url,'_blank');
+    if(!w) toast('اسمح بالنوافذ المنبثقة لعرض الإيصال',true);
+  }catch(e){ toast(e.message,true); }
 }
 
 /* ============ نموذج عام ============ */
