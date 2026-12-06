@@ -49,7 +49,9 @@ function refresh(key, fn, args) {
   if (inflight.has(key)) return inflight.get(key);
   const p = fetchUpstream(fn, args)
     .then((text) => {
-      cache.set(key, { t: Date.now(), body: text });
+      // Never cache an error answer: an expired session or a thrown route must not
+      // be replayed for ten minutes.
+      if (!/^\s*\{\s*"error"/.test(text)) cache.set(key, { t: Date.now(), body: text });
       return text;
     })
     .finally(() => { inflight.delete(key); });
