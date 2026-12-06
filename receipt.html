@@ -80,7 +80,7 @@ function fail(m){ $('boot').innerHTML='<div class="err">'+esc(m)+'</div>'; }
   var p=(info.payments||[]).filter(function(x){return x.ref===ref;})[0];
   if(!p){ fail('الإيصال مش موجود.'); return; }
   if(p.status!=='مؤكد'){ fail('الإيصال مش متاح لسه — الدفعة لسه تحت المراجعة.'); return; }
-  if(!company) company='سيستم تشغيل الوكالة';
+  if(!company) company='شركة رحاب';
   var mark=String(company).trim().charAt(0)||'و';
   var h='';
   h+='<div class="doc">';
@@ -96,7 +96,7 @@ function fail(m){ $('boot').innerHTML='<div class="err">'+esc(m)+'</div>'; }
   h+='<div class="amount"><div class="lbl">المبلغ المستلم</div><div class="val">'+nf(p.amount)+' '+esc(cur)+'</div></div>';
   h+='<div class="stamp"><b>مدفوع</b>'+esc(company.length>18?company.slice(0,18):company)+'</div>';
   h+='<div class="sign"><div>توقيع المستلم</div><div>ختم الإدارة</div></div>';
-  h+='<div class="note">هذا الإيصال صادر إلكترونيًا من سيستم إدارة الوكالة، وصالح بعد التأكيد من الإدارة.</div>';
+  h+='<div class="note">هذا الإيصال صادر إلكترونيًا من شركة رحاب، وصالح بعد التأكيد من الإدارة.</div>';
   h+='</div>';
   $('boot').classList.add('hidden');
   $('doc').innerHTML=h; $('doc').classList.remove('hidden');
