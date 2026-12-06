@@ -126,6 +126,9 @@ async function load(){
   }catch(e){
     $('boot').innerHTML='<div class="body"><div class="err">'+esc(e.message)+'</div></div>'; return;
   }
+  if(!INFO || INFO.error || !INFO.client){
+    $('boot').innerHTML='<div class="body"><div class="err">الرابط مش صالح أو منتهي. اطلب من الإدارة رابط جديد.</div></div>'; return;
+  }
   $('boot').classList.add('hidden'); $('app').classList.remove('hidden');
   $('client').textContent=INFO.client;
   render();
