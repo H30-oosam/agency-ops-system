@@ -94,6 +94,7 @@ function fail(m){ $('boot').innerHTML='<div class="err">'+esc(m)+'</div>'; }
   h+='<tr><td class="k">طريقة الدفع</td><td class="v">'+esc(p.method)+'</td></tr>';
   h+='<tr><td class="k">تاريخ الدفع</td><td class="v">'+esc(p.date||'—')+'</td></tr>';
   h+='<tr><td class="k">مرجع العملية</td><td class="v" style="direction:ltr;font-family:monospace,monospace">'+esc(p.ref)+'</td></tr>';
+  if(p.notes){h+='<tr><td class="k">البيان</td><td class="v">'+esc(p.notes)+'</td></tr>';}
   h+='</table>';
   h+='<div class="amount"><div class="lbl">المبلغ المستلم</div><div class="val">'+nf(p.amount)+' '+esc(cur)+'</div></div>';
   h+='<div class="stamp"><b>مدفوع</b>'+esc(company.length>18?company.slice(0,18):company)+'</div>';
