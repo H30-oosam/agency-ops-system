@@ -1266,19 +1266,9 @@ function cashForm(clients){
     var amount=Number(v.amount||0);
     if(!(amount>0)) throw new Error('اكتب مبلغ صحيح');
     var ins=await api('apiInstallments');
-    var mine=(ins||[]).filter(function(x){return x.client===v.client && Number(x.remaining||0)>0;});
-    mine.sort(function(a,b){ return String(a.dueDate||'').localeCompare(String(b.dueDate||'')); });
-    if(!mine.length) throw new Error('مفيش أقساط مستحقة على العميل ده');
-    var left=amount, used=0, parts=[];
-    for(var i=0;i<mine.length && left>0.0001;i++){
-      var alloc=Math.min(Number(mine[i].remaining||0),left);
-      if(!(alloc>0)) continue;
-      await api('apiInstallmentPay', mine[i].code, alloc, {date:v.date, by:v.by, notes:v.notes, method:'كاش'});
-      left-=alloc; used+=alloc;
-      parts.push(money(alloc));
-    }
-    var msg='تم تسجيل '+money(used)+' كاش على '+parts.length+' قسط';
-    if(left>0.0001) msg+=' — فاضل '+money(left)+' أكتر من المستحق، محتاج يتسجل كدفعة مقدمة';
+    var res=await api('apiCashPayment', {client:v.client, amount:amount, date:v.date, by:v.by, notes:v.notes});
+    var msg='تم تسجيل '+money(res.used)+' كاش على '+res.parts+' قسط. رقم الإيصال: '+res.receipt;
+    if(res.leftover>0.0001) msg+='. فاضل '+money(res.leftover)+' محتاج يتسجل كدفعة مقدمة';
     toast(msg);
     renderPayments();
   });
