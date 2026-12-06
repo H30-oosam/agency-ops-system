@@ -11,12 +11,16 @@
 //        key into Vercel himself: the key cannot be moved out of a browser sandbox.
 //   Until then this proxy only fronts Apps Script, with its own cache.
 
+const crypto = require('crypto');
+
 const UPSTREAM =
   process.env.AGS_URL ||
   'https://script.google.com/macros/s/AKfycbx8PGk_vAzNX_7pUYyRfTCyPHSXQjwoqaD2ofhzASoVQaEiKPUEegAX9iH4KpHPhYmkTA/exec';
 
-const FRESH_MS = 60 * 1000;      // serve without asking upstream
-const STALE_MS = 10 * 60 * 1000; // may be served while revalidating
+const FRESH_MS = 60 * 1000;           // serve without asking upstream
+const STALE_MS = 10 * 60 * 1000;      // public routes may be served while revalidating
+const STALE_AUTH_MS = 60 * 1000;      // routes that answer for one session: short leash
+const PUBLIC_ROUTES = new Set(['apiPublic', 'apiPayInfo']);
 
 // Only read routes may pass through here. Writes always go straight to Apps Script.
 const READ_ROUTES = new Set([
@@ -26,11 +30,39 @@ const READ_ROUTES = new Set([
   'apiPayroll', 'apiCommissions', 'apiListRows', 'apiUsers', 'apiPerms',
 ]);
 
+// A purge only ever costs a cache miss, but keep it behind a value both sides can
+// derive without provisioning a secret.
+const PURGE_SIG = crypto.createHash('sha256').update('purge|' + UPSTREAM).digest('hex').slice(0, 24);
+
 const cache = new Map();   // key -> { t, body }
 const inflight = new Map(); // key -> Promise
 
+// Every entry belongs to one session: the token is hashed into the key, so two
+// users can never read each other's cached answer, and a purge can drop exactly
+// one session's entries.
+function tokenHash(t) {
+  return crypto.createHash('sha256').update(String(t || '')).digest('hex').slice(0, 16);
+}
+
 function keyOf(fn, args, bust) {
-  return fn + '|' + JSON.stringify(args || []) + '|' + String(bust || 0);
+  const list = args || [];
+  const who = tokenHash(list[0]);
+  const rest = JSON.stringify(list.slice(1));
+  return fn + '|' + who + '|' + rest + '|' + String(bust || 0);
+}
+
+function purge(scope, token) {
+  if (scope === 'all') {
+    const n = cache.size;
+    cache.clear();
+    return n;
+  }
+  const tag = '|' + tokenHash(token) + '|';
+  let n = 0;
+  for (const k of Array.from(cache.keys())) {
+    if (k.indexOf(tag) > 0) { cache.delete(k); n += 1; }
+  }
+  return n;
 }
 
 async function fetchUpstream(fn, args) {
@@ -93,6 +125,27 @@ module.exports = async (req, res) => {
   const args = Array.isArray(body.args) ? body.args : [];
   const bust = Number(body.bust || 0);
 
+  // Cache purge. Scope 'token' drops one session's entries and needs that session's
+  // token; scope 'all' is used when permissions or a user's status changed and needs
+  // the shared signature.
+  if (fn === '__purge') {
+    const scope = String(body.scope || 'all');
+    const tok = String(body.token || '');
+    const sig = String(body.sig || '');
+    if (scope === 'token' && !tok) {
+      res.status(400).json({ error: 'token required for a token purge' });
+      return;
+    }
+    if (scope === 'all' && sig !== PURGE_SIG) {
+      res.status(403).json({ error: 'bad purge signature' });
+      return;
+    }
+    const n = purge(scope, tok);
+    res.setHeader('X-Proxy-Cache', 'purged');
+    res.status(200).json({ purged: n, scope: scope, at: Date.now() });
+    return;
+  }
+
   if (!READ_ROUTES.has(fn)) {
     res.status(400).json({ error: 'route not allowed through the read proxy' });
     return;
@@ -113,7 +166,8 @@ module.exports = async (req, res) => {
   // after it are served from.
   const plainKey = keyOf(fn, args, 0);
 
-  if (hit && !bust && age < STALE_MS) {
+  const staleLimit = PUBLIC_ROUTES.has(fn) ? STALE_MS : STALE_AUTH_MS;
+  if (hit && !bust && age < staleLimit) {
     // Serve what we have and refresh in the background.
     refresh(key, fn, args).catch(() => {});
     res.setHeader('X-Proxy-Cache', 'stale');
@@ -126,7 +180,7 @@ module.exports = async (req, res) => {
     res.setHeader('X-Proxy-Cache', 'miss');
     res.status(200).send(text);
   } catch (e) {
-    if (hit && age < STALE_MS) {
+    if (hit && age < staleLimit) {
       res.setHeader('X-Proxy-Cache', 'stale-error');
       res.status(200).send(hit.body);
       return;
