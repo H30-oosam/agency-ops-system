@@ -497,9 +497,12 @@ async function renderDash(){
   h+='</div>';
 
   var cd={};
-  try{ cd.tasks=await api('apiTasks'); cd.projects=await api('apiProjects'); }catch(e){}
-  try{ cd.finance=await api('apiListRows','المالية'); }catch(e){}
-  try{ cd.ads=await api('apiListRows','الإعلانات'); }catch(e){}
+  await Promise.all([
+    api('apiTasks').then(function(r){ cd.tasks=r; }, function(){}),
+    api('apiProjects').then(function(r){ cd.projects=r; }, function(){}),
+    api('apiListRows','المالية').then(function(r){ cd.finance=r; }, function(){}),
+    api('apiListRows','الإعلانات').then(function(r){ cd.ads=r; }, function(){})
+  ]);
   h+=chartsBlock(cd,k);
 
   if(ws){
@@ -1542,4 +1545,4 @@ function openForm(title, fields, vals, onSave, onDelete){
 boot();
 </script>
 </body>
-</html>
+    </html>
