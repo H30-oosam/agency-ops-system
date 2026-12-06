@@ -261,6 +261,7 @@ async function api(fn){
   var r = await gs.apply(null,[fn,S.token].concat(args));
   if(r && r.error) throw new Error(r.error);
   if(!PROXY_READS[fn]) S.bust = Date.now();
+  else if(S.bust) S.bust = 0;   /* أول قراءة بعد أي حفظ بتكون طازة، وبعدها الكاش يرجع شغال */
   return r;
 }
 function toast(msg,isErr){
@@ -1727,4 +1728,4 @@ function openForm(title, fields, vals, onSave, onDelete){
 boot();
 </script>
 </body>
-  </html>
+    </html>
