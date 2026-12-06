@@ -75,6 +75,7 @@ main{padding:14px;max-width:1180px;margin:0 auto}
 .sec-title .tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:10px;margin-bottom:16px}
+@media(max-width:520px){.kpis{grid-template-columns:1fr 1fr;gap:8px}.kpis>.kpi{padding:10px 11px}.kpis>.kpi .val{font-size:19px}.kpis>.kpi:last-child:nth-child(odd){grid-column:1/-1}}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;box-shadow:var(--shadow)}
 .kpi .lbl{font-size:12px;color:var(--muted);margin-bottom:4px}
 .kpi .val{font-size:22px;font-weight:700;line-height:1.2}
@@ -477,11 +478,24 @@ function chartsBlock(cd,k){
 
 /* ============ لوحة الإدارة ============ */
 async function renderDash(){
+  var t0=(window.performance&&performance.now)?performance.now():Date.now();
   var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
-  var d;
-  try{ d = await api('apiDashboard'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
+  var d, ws=null, cd={}, one=null;
+  try{ one=await api('apiDashboardAll'); }catch(e){ one=null; }
+  if(one && one.dashboard){
+    d=one.dashboard; ws=one.work||null;
+    cd.tasks=one.tasks||[]; cd.projects=one.projects||[]; cd.finance=one.finance||null; cd.ads=one.ads||null;
+  } else {
+    try{ d = await api('apiDashboard'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
+    try{ ws = await api('apiWorkSummary'); }catch(e){}
+    await Promise.all([
+      api('apiTasks').then(function(r){ cd.tasks=r; }, function(){}),
+      api('apiProjects').then(function(r){ cd.projects=r; }, function(){}),
+      api('apiListRows','المالية').then(function(r){ cd.finance=r; }, function(){}),
+      api('apiListRows','الإعلانات').then(function(r){ cd.ads=r; }, function(){})
+    ]);
+  }
   var k=d.kpis;
-  var ws=null; try{ ws = await api('apiWorkSummary'); }catch(e){}
   var revPct = k.targetRevenue>0 ? Math.min(100, Math.round(k.monthlyRevenue/k.targetRevenue*100)) : 0;
   var cliPct = k.targetClients>0 ? Math.min(100, Math.round(k.activeClients/k.targetClients*100)) : 0;
   var h='';
@@ -496,13 +510,6 @@ async function renderDash(){
   h+=kpi('فريق العمل', nf(k.team), 'أعضاء مسجلين');
   h+='</div>';
 
-  var cd={};
-  await Promise.all([
-    api('apiTasks').then(function(r){ cd.tasks=r; }, function(){}),
-    api('apiProjects').then(function(r){ cd.projects=r; }, function(){}),
-    api('apiListRows','المالية').then(function(r){ cd.finance=r; }, function(){}),
-    api('apiListRows','الإعلانات').then(function(r){ cd.ads=r; }, function(){})
-  ]);
   h+=chartsBlock(cd,k);
 
   if(ws){
@@ -545,6 +552,7 @@ async function renderDash(){
   });
   h+='</div></div>';
   h+='<div class="foot-note">المرحلة 1 و2: الدخول والصلاحيات، لوحة الإدارة، الفريق، العملاء، العقود، الأونبوردنج، المشاريع، المهام</div>';
+  window.__dashMs=Math.round(((window.performance&&performance.now)?performance.now():Date.now())-t0);
   m.innerHTML=h;
   m.querySelectorAll('[data-go]').forEach(function(el){ el.onclick=function(){ go(el.getAttribute('data-go')); }; });
 }
@@ -1545,4 +1553,4 @@ function openForm(title, fields, vals, onSave, onDelete){
 boot();
 </script>
 </body>
-    </html>
+  </html>
