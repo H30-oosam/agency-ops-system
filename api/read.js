@@ -108,18 +108,10 @@ module.exports = async (req, res) => {
     return;
   }
 
-  // A read that carries a bust flag (the app just saved something) must be fresh.
-  // If the plain key is already fresh we can still use it: it was refreshed by the
-  // first bust read that followed the write.
+  // A read that carries a bust flag means the app has just saved something, so it
+  // must go to the source. It refreshes the plain key too, which is what the reads
+  // after it are served from.
   const plainKey = keyOf(fn, args, 0);
-  if (bust) {
-    const plain = cache.get(plainKey);
-    if (plain && Date.now() - plain.t < FRESH_MS) {
-      res.setHeader('X-Proxy-Cache', 'hit-after-bust');
-      res.status(200).send(plain.body);
-      return;
-    }
-  }
 
   if (hit && !bust && age < STALE_MS) {
     // Serve what we have and refresh in the background.
