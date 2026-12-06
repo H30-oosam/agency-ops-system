@@ -1277,27 +1277,7 @@ function cashForm(clients){
       left-=alloc; used+=alloc;
       parts.push(money(alloc));
     }
-    var pays=await api('apiPayments');
-    var prefix=(S.settings&&S.settings.receiptPrefix)||'RCP';
-    var maxN=0;
-    (pays||[]).forEach(function(p){
-      var m=String(p.receipt||'').match(/(\d+)\s*$/);
-      if(m){ var n=parseInt(m[1],10); if(n>maxN) maxN=n; }
-    });
-    var serial=prefix+'-'+('000'+(maxN+1)).slice(-4);
-    var nn=new Date();
-    var stamp=nn.getFullYear()+'-'+('0'+(nn.getMonth()+1)).slice(-2)+'-'+('0'+nn.getDate()).slice(-2)+' '+('0'+nn.getHours()).slice(-2)+':'+('0'+nn.getMinutes()).slice(-2);
-    var pr=await api('apiSaveRow','المدفوعات',{
-      'اسم العميل':v.client,
-      'المبلغ':used,
-      'طريقة الدفع':'كاش',
-      'تاريخ الدفع':v.date,
-      'الحالة':'مؤكد',
-      'أكده':v.by||(S.user&&S.user.name)||'',
-      'تاريخ التأكيد':stamp,
-      'رقم الإيصال':serial
-    });
-    var msg='تم تسجيل '+money(used)+' كاش على '+parts.length+' قسط — إيصال '+(pr&&pr.key?serial+' ('+pr.key+')':serial);
+    var msg='تم تسجيل '+money(used)+' كاش على '+parts.length+' قسط';
     if(left>0.0001) msg+=' — فاضل '+money(left)+' أكتر من المستحق، محتاج يتسجل كدفعة مقدمة';
     toast(msg);
     renderPayments();
