@@ -19,10 +19,13 @@ const UPSTREAM =
 
 const FRESH_MS = 60 * 1000;           // public routes: serve without asking upstream
 const STALE_MS = 10 * 60 * 1000;      // public routes may be served while revalidating
-// Routes that answer for one session are never served stale. A revoked permission or a
-// dead session must not come back out of the cache, so those entries are reused only for
-// AUTH_FRESH_MS, and if the upstream fails they are not served at all.
-const AUTH_FRESH_MS = 12000;
+// Routes that answer for one session are reused for AUTH_FRESH_MS, then may be served
+// stale for AUTH_STALE_MS more while a fresh copy is fetched in the background. That is
+// safe because the app purges this cache on every write (see the bust handling below):
+// a revoked permission or a logged-out session is dropped within a second of the change.
+// Worst case with no purge at all is AUTH_FRESH_MS + AUTH_STALE_MS.
+const AUTH_FRESH_MS = 120 * 1000;
+const AUTH_STALE_MS = 60 * 1000;
 const PUBLIC_ROUTES = new Set(['apiPublic', 'apiPayInfo']);
 
 // Only read routes may pass through here. Writes always go straight to Apps Script.
@@ -174,8 +177,7 @@ module.exports = async (req, res) => {
   // after it are served from.
   const plainKey = keyOf(fn, args, 0);
 
-  // Public routes may be served while revalidating; authenticated ones never.
-  const staleLimit = PUBLIC_ROUTES.has(fn) ? STALE_MS : 0;
+  const staleLimit = PUBLIC_ROUTES.has(fn) ? STALE_MS : AUTH_STALE_MS;
   if (hit && !bust && staleLimit && age < staleLimit) {
     // Serve what we have and refresh in the background.
     refresh(key, fn, args).catch(() => {});
