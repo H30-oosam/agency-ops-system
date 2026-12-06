@@ -330,6 +330,10 @@ $('stBtn').onclick = async function(){
 
 $('logoutBtn').onclick = async function(){
   try{ await api('apiLogout'); }catch(e){}
+  /* امسح نسخة الجلسة من كاش البروكسي: بعد الخروج مفيش بيانات قديمة تتقدّم */
+  try{
+    await fetch(PROXY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fn:'__purge',scope:'token',token:S.token})});
+  }catch(e){}
   S.token=null; S.boot=null; try{localStorage.removeItem('ag_token');}catch(e){}
   $('app').classList.add('hidden'); $('login').classList.remove('hidden');
 };
@@ -1728,4 +1732,4 @@ function openForm(title, fields, vals, onSave, onDelete){
 boot();
 </script>
 </body>
-    </html>
+  </html>
