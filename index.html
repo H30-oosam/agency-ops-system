@@ -226,7 +226,7 @@ table.tbl tr.click:hover{background:#f7faf8}
 <script>
 /* ============ الحالة ============ */
 var API_URL = (window.AG_CONFIG && window.AG_CONFIG.apiUrl) || '';
-var S = { token: null, user: null, boot: null, screen: 'dash', cache: {} };
+var S = { token: null, user: null, boot: null, screen: 'dash', cache: {}, preDash: null };
 
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
@@ -348,7 +348,8 @@ var NAV = [
 
 async function enterApp(){
   var t0=(window.performance&&performance.now)?performance.now():Date.now();
-  /* البوت والاختيارات بالتوازي: اللوحة بتبدأ تحمّل من غير ما تستنى قايمة الفريق */
+  /* البوت والاختيارات واللوحة بالتوازي: اللوحة بتبدأ تحمّل قبل ما البوت يخلص */
+  S.preDash = api('apiDashboardAll').then(function(r){ return r; }, function(){ return null; });
   var teamP = api('apiTeamOptions').then(function(r){ return r.map(function(x){return x.name;}); }, function(){ return []; });
   S.boot = await api('apiBootstrap');
   S.user = S.boot.user;
@@ -531,7 +532,8 @@ async function renderDash(){
   var t0=(window.performance&&performance.now)?performance.now():Date.now();
   var m=$('main'); m.innerHTML=skelDash();
   var d, ws=null, cd={}, one=null;
-  try{ one=await api('apiDashboardAll'); }catch(e){ one=null; }
+  if(S.preDash){ try{ one=await S.preDash; }catch(e){ one=null; } S.preDash=null; }
+  if(!one){ try{ one=await api('apiDashboardAll'); }catch(e){ one=null; } }
   if(one && one.dashboard){
     d=one.dashboard; ws=one.work||null;
     cd.tasks=one.tasks||[]; cd.projects=one.projects||[]; cd.finance=one.finance||null; cd.ads=one.ads||null;
@@ -1709,4 +1711,4 @@ function openForm(title, fields, vals, onSave, onDelete){
 boot();
 </script>
 </body>
-  </html>
+         </html>
