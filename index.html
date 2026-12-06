@@ -254,6 +254,21 @@ function toast(msg,isErr){
 
 /* ============ البدء ============ */
 async function boot(){
+  /* لو فيه جلسة محفوظة: ندخل على طول من غير ما نستنى apiPublic (بيوفر رحلة كاملة) */
+  var savedFirst = null;
+  try{ savedFirst = localStorage.getItem('ag_token'); }catch(e){}
+  if(savedFirst){
+    S.token = savedFirst;
+    try{ await enterApp(); return; }
+    catch(e0){
+      var m0 = String((e0&&e0.message)||'');
+      if(m0.indexOf('الجلسة')<0 && m0.indexOf('صلاحية')<0){
+        try{ await new Promise(function(r){setTimeout(r,900);}); await enterApp(); return; }
+        catch(e1){ m0 = String((e1&&e1.message)||m0); }
+      }
+      S.token = null; try{ localStorage.removeItem('ag_token'); }catch(e2){}
+    }
+  }
   try{
     var p = await gs('apiPublic');
     if(p.error) throw new Error(p.error);
@@ -261,23 +276,6 @@ async function boot(){
     $('boot').classList.add('hidden');
     $('login').classList.remove('hidden');
     if(p.needsSetup){ $('loginForm').classList.add('hidden'); $('setupForm').classList.remove('hidden'); }
-    var saved = null;
-    try{ saved = localStorage.getItem('ag_token'); }catch(e){}
-    if(saved){
-      S.token=saved;
-      try{ await enterApp(); return; }
-      catch(e){
-        var msg=String((e&&e.message)||'');
-        var sessionErr = msg.indexOf('الجلسة')>=0 || msg.indexOf('صلاحية')>=0;
-        if(!sessionErr){
-          /* فشل مؤقت في الشبكة أو الخادم: بنجرب مرة كمان قبل ما نطلعه بره */
-          try{ await new Promise(function(r){setTimeout(r,1200);}); await enterApp(); return; }catch(e2){ msg=String((e2&&e2.message)||msg); }
-        }
-        S.token=null; try{localStorage.removeItem('ag_token');}catch(e3){}
-        $('login').classList.remove('hidden');
-        if(msg) showErr(msg);
-      }
-    }
   }catch(e){
     $('boot').classList.add('hidden'); $('login').classList.remove('hidden');
     showErr('تعذر تحميل بيانات النظام: '+e.message);
@@ -1711,4 +1709,4 @@ function openForm(title, fields, vals, onSave, onDelete){
 boot();
 </script>
 </body>
-    </html>
+  </html>
