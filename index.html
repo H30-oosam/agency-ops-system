@@ -1229,7 +1229,7 @@ async function renderInstallments(){
       var v=window.prompt('المبلغ اللي اتحصّل ('+rec.client+' • متبقي '+rec.remaining+'):', rec.remaining);
       if(v===null) return;
       el.disabled=true;
-      try{ await api('apiInstallmentPay', rec.code, v); toast('تم تسجيل التحصيل'); renderInstallments(); }
+      try{ var dd=new Date(); var ds=dd.getFullYear()+'-'+('0'+(dd.getMonth()+1)).slice(-2)+'-'+('0'+dd.getDate()).slice(-2); var res=await api('apiRecordPayment', {client:rec.client, amount:v, date:ds, code:rec.code, method:'كاش'}); toast('تم تسجيل التحصيل. إيصال '+res.receipt); renderInstallments(); }
       catch(e){ toast(e.message,true); el.disabled=false; }
     };
   });
@@ -1775,4 +1775,4 @@ function openForm(title, fields, vals, onSave, onDelete){
 boot();
 </script>
 </body>
-</html>
+        </html>
