@@ -162,6 +162,20 @@ table.tbl tr.click:hover{background:#f7faf8}
 @media(max-width:520px){.matrix{grid-template-columns:1fr;}}
 .linkbox{margin-top:8px;padding:8px 10px;background:#eef6f2;border:1px dashed var(--primary);border-radius:8px;font-size:12px;word-break:break-all;line-height:1.7;}
 </style>
+
+<style id="skelcss">
+@keyframes agsk{0%{opacity:.45}50%{opacity:.85}100%{opacity:.45}}
+.sk{background:linear-gradient(90deg,#e8eeeb,#f2f6f4,#e8eeeb);border-radius:8px;animation:agsk 1.15s ease-in-out infinite;}
+.sk-l{height:12px;width:58%;margin-bottom:8px;}
+.sk-v{height:22px;width:38%;}
+.sk-s{height:12px;width:26%;}
+.sk-t{height:14px;width:34%;margin-bottom:10px;}
+.sk-chart{height:120px;width:100%;}
+.sk-card{padding:14px;}
+.sk-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);}
+.sk-row:last-child{border-bottom:0;}
+.sk-row .sk-l{margin-bottom:0;}
+</style>
 </head>
 <body>
 
@@ -498,7 +512,7 @@ function chartsBlock(cd,k){
 /* ============ لوحة الإدارة ============ */
 async function renderDash(){
   var t0=(window.performance&&performance.now)?performance.now():Date.now();
-  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var m=$('main'); m.innerHTML=skelDash();
   var d, ws=null, cd={}, one=null;
   try{ one=await api('apiDashboardAll'); }catch(e){ one=null; }
   if(one && one.dashboard){
@@ -597,7 +611,7 @@ function badge(s){
 
 /* ============ الفريق ============ */
 async function renderTeam(){
-  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var m=$('main'); m.innerHTML=skelList();
   var rows;
   try{ rows = await api('apiTeam'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
   var h='<div class="sec-title"><h2>الفريق</h2><div class="tools"><button class="btn small" id="addTeam">+ عضو جديد</button></div></div>';
@@ -643,7 +657,7 @@ function teamForm(rec){
 
 /* ============ العملاء ============ */
 async function renderClients(){
-  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var m=$('main'); m.innerHTML=skelList();
   var rows;
   try{ rows = await api('apiClients'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
   var h='<div class="sec-title"><h2>العملاء</h2><div class="tools"><button class="btn small" id="addCl">+ عميل جديد</button></div></div>';
@@ -693,7 +707,7 @@ function clientForm(rec){
 
 /* ============ العقود ============ */
 async function renderContracts(){
-  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var m=$('main'); m.innerHTML=skelList();
   var rows, clients;
   try{ rows = await api('apiContracts'); clients = await api('apiClients'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
   var h='<div class="sec-title"><h2>العقود</h2><div class="tools"><button class="btn small" id="addCt">+ عقد جديد</button></div></div>';
@@ -750,13 +764,27 @@ function contractForm(rec, clients){
 
 /* ============ الإعدادات ============ */
 
+
+/* ============ هيكل تحميل (سكيلتون) ============ */
+function skelDash(){
+  var h='<div class="sec-title"><h2>لوحة الإدارة</h2></div><div class="kpis">';
+  for(var i=0;i<6;i++) h+='<div class="card sk-card"><div class="sk sk-l"></div><div class="sk sk-v"></div></div>';
+  h+='</div>';
+  for(var j=0;j<2;j++) h+='<div class="card"><div class="sk sk-t"></div><div class="sk sk-chart"></div></div>';
+  return h;
+}
+function skelList(){
+  var h='<div class="sec-title"><h2>&nbsp;</h2></div><div class="card"><div class="body">';
+  for(var i=0;i<6;i++) h+='<div class="sk-row"><div class="sk sk-l"></div><div class="sk sk-s"></div></div>';
+  return h+'</div></div>';
+}
 /* ============ المستخدمين والصلاحيات ============ */
 var PERM_LABEL={none:'ممنوع',view:'عرض',edit:'تعديل'};
 var ROLE_LABEL={admin:'أدمن',manager:'مدير',viewer:'مشاهدة',member:'مشاهدة'};
 function actLink(t){ return location.origin + '/activate.html?t=' + encodeURIComponent(t); }
 
 async function renderUsers(){
-  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var m=$('main'); m.innerHTML=skelList();
   var d;
   try{ d=await api('apiPerms'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
   var h='<div class="sec-title"><h2>المستخدمين والصلاحيات</h2></div>';
@@ -842,7 +870,7 @@ async function renderUsers(){
 }
 
 async function renderSettings(){
-  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var m=$('main'); m.innerHTML=skelList();
   var s;
   try{ s = await api('apiSettings'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
   var h='<div class="sec-title"><h2>الإعدادات</h2></div>';
@@ -887,7 +915,7 @@ var ONB_STEPS=['توقيع العقد','استلام الملفات','الوصو
 function stepDone(v){ v=String(v||'').trim(); return v==='تم'||v==='نعم'||v==='✓'||v==='TRUE'||v==='1'; }
 
 async function renderOnb(){
-  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var m=$('main'); m.innerHTML=skelList();
   var rows, clients;
   try{ rows=await api('apiOnboarding'); clients=await api('apiClients'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
   var ready=0; rows.forEach(function(r){ if(r.readiness>=100) ready++; });
@@ -955,7 +983,7 @@ function onbForm(rec, clients){
 
 /* ============ المشاريع ============ */
 async function renderProjects(){
-  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var m=$('main'); m.innerHTML=skelList();
   var rows, clients;
   try{ rows=await api('apiProjects'); clients=await api('apiClients'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
   var active=0, doneP=0;
@@ -1017,7 +1045,7 @@ function projectForm(rec, clients){
 /* ============ المهام ============ */
 var TASK_FILTER='open';
 async function renderTasks(){
-  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var m=$('main'); m.innerHTML=skelList();
   var rows, projects;
   try{ rows=await api('apiTasks'); projects=await api('apiProjects'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
   var open=0, late=0, done=0;
@@ -1109,7 +1137,7 @@ function taskForm(rec, projects){
 
 /* ============ الأقساط ============ */
 async function renderInstallments(){
-  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var m=$('main'); m.innerHTML=skelList();
   var rows, clients;
   try{ rows=await api('apiInstallments'); clients=await api('apiClients'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
   var tt=0,tp=0;
@@ -1178,7 +1206,7 @@ function portalBase(){ return location.origin + location.pathname.replace(/index
 function portalUrl(tk){ return portalBase() + '/pay.html?t=' + encodeURIComponent(tk); }
 
 async function renderPayments(){
-  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var m=$('main'); m.innerHTML=skelList();
   var rows, clients;
   try{ rows=await api('apiPayments'); clients=await api('apiClients'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
   var pending=rows.filter(function(r){return r.status==='بانتظار التأكيد';});
@@ -1291,7 +1319,7 @@ async function openReceipt(ref){
 function payrollNet(r){ return Number(r.basic||0)+Number(r.allowances||0)-Number(r.deductions||0); }
 
 async function renderPayroll(){
-  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var m=$('main'); m.innerHTML=skelList();
   var rows;
   try{ rows=await api('apiPayroll'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
   var totalNet=0, totalBasic=0, totalDed=0;
@@ -1381,7 +1409,7 @@ function payslip(rec){
 
 /* ============ عمولات الأفلييت ============ */
 async function renderCommissions(){
-  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var m=$('main'); m.innerHTML=skelList();
   var rows;
   try{ rows=await api('apiCommissions'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
   var due=0, paid=0, sales=0;
@@ -1477,7 +1505,7 @@ function fmtNum(n){ return (Math.round(n*100)/100).toLocaleString('ar-EG'); }
 
 async function renderGeneric(k){
   var def=tabDef(k);
-  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var m=$('main'); m.innerHTML=skelList();
   var data;
   try{ data=await api('apiListRows', def.tab); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
   var rows=data.rows||[];
