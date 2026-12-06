@@ -269,6 +269,8 @@ var NAV = [
   {k:'tasks', t:'المهام'},
   {k:'installments',t:'الأقساط'},
   {k:'payments',t:'المدفوعات'},
+  {k:'payroll',t:'الرواتب'},
+  {k:'commissions',t:'العمولات'},
   {k:'settings',t:'الإعدادات'}
 ];
 
@@ -310,6 +312,8 @@ function go(k){
   else if(k==='tasks') renderTasks();
   else if(k==='installments') renderInstallments();
   else if(k==='payments') renderPayments();
+  else if(k==='payroll') renderPayroll();
+  else if(k==='commissions') renderCommissions();
   else if(k==='settings') renderSettings();
 }
 
@@ -995,6 +999,147 @@ async function openReceipt(ref){
     var w=window.open(url,'_blank');
     if(!w) toast('اسمح بالنوافذ المنبثقة لعرض الإيصال',true);
   }catch(e){ toast(e.message,true); }
+}
+
+/* ============ الرواتب ============ */
+function payrollNet(r){ return Number(r.basic||0)+Number(r.allowances||0)-Number(r.deductions||0); }
+
+async function renderPayroll(){
+  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var rows;
+  try{ rows=await api('apiPayroll'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
+  var totalNet=0, totalBasic=0, totalDed=0;
+  rows.forEach(function(r){ totalNet+=payrollNet(r); totalBasic+=Number(r.basic||0); totalDed+=Number(r.deductions||0); });
+  var h='<div class="sec-title"><h2>الرواتب</h2><div class="tools"><button class="btn small" id="addSal">+ سجل راتب</button></div></div>';
+  h+='<div class="kpis">';
+  h+=kpi('صافي الرواتب', money(totalNet), nf(rows.length)+' سجل');
+  h+=kpi('إجمالي الأساسي', money(totalBasic), '');
+  h+=kpi('إجمالي الخصومات', money(totalDed), '', totalDed>0?'warn':'');
+  h+='</div>';
+  if(!rows.length){ h+='<div class="card"><div class="empty">مفيش سجلات رواتب. اضغط «سجل راتب».</div></div>'; }
+  else{
+    h+='<div class="card"><div class="tbl-wrap only-desk"><table class="tbl"><tr><th>الكود</th><th>الشهر</th><th>العضو</th><th>الأساسي</th><th>البدلات</th><th>الخصومات</th><th>الصافي</th><th>الحالة</th><th></th></tr>';
+    rows.forEach(function(r){
+      h+='<tr><td>'+esc(r.code)+'</td><td>'+esc(r.month||'—')+'</td><td>'+esc(r.member)+'</td><td>'+money(r.basic)+'</td><td>'+money(r.allowances)+'</td><td>'+money(r.deductions)+'</td><td><b>'+money(payrollNet(r))+'</b></td><td>'+badge(r.status)+'</td>';
+      h+='<td style="display:flex;gap:5px"><button class="btn small" data-slip="'+esc(r.code)+'">إيصال المرتب</button><button class="btn small ghost" data-edit="'+esc(r.code)+'">تعديل</button></td></tr>';
+    });
+    h+='</table></div><div class="body only-mob">';
+    rows.forEach(function(r){
+      h+='<div class="mob-card"><div class="r1"><div><div class="nm">'+esc(r.member)+'</div><div class="sub">'+esc(r.month||'—')+' • '+esc(r.code)+'</div></div>'+badge(r.status)+'</div>';
+      h+='<div class="r2"><span>أساسي '+money(r.basic)+'</span><span>بدلات '+money(r.allowances)+'</span><span>خصم '+money(r.deductions)+'</span></div>';
+      h+='<div class="r2" style="font-weight:700">الصافي: '+money(payrollNet(r))+'</div>';
+      h+='<div style="display:flex;gap:6px;margin-top:8px"><button class="btn small" data-slip="'+esc(r.code)+'">إيصال المرتب</button><button class="btn small ghost" data-edit="'+esc(r.code)+'">تعديل</button></div></div>';
+    });
+    h+='</div></div>';
+  }
+  h+='<div class="foot-note">إيصال المرتب بيتفتح في نافذة طباعة — يتحفظ PDF من المتصفح. بيانات الرواتب مش منشورة على أي صفحة عامة.</div>';
+  m.innerHTML=h;
+  $('addSal').onclick=function(){ payrollForm(null); };
+  m.querySelectorAll('[data-edit]').forEach(function(el){
+    el.onclick=function(ev){ ev.stopPropagation(); var c=el.getAttribute('data-edit'); payrollForm(rows.filter(function(x){return x.code===c;})[0]); };
+  });
+  m.querySelectorAll('[data-slip]').forEach(function(el){
+    el.onclick=function(ev){ ev.stopPropagation(); var c=el.getAttribute('data-slip'); payslip(rows.filter(function(x){return x.code===c;})[0]); };
+  });
+}
+
+function payrollForm(rec){
+  var f=[
+    {k:'member',l:'العضو',t:'select',list:(S.boot.teamNames||[]),req:1},
+    {k:'month',l:'الشهر',t:'text',req:1},
+    {k:'basic',l:'الراتب الأساسي',t:'number',req:1},
+    {k:'allowances',l:'البدلات',t:'number'},
+    {k:'deductions',l:'الخصومات',t:'number'},
+    {k:'status',l:'الحالة',t:'select',list:['مسودة','معتمد','مدفوع']},
+    {k:'notes',l:'ملاحظات',t:'textarea',span:2}
+  ];
+  var vals = rec ? {member:rec.member, month:rec.month, basic:rec.basic, allowances:rec.allowances, deductions:rec.deductions, status:rec.status, notes:rec.notes} : {status:'مسودة', allowances:0, deductions:0};
+  openForm(rec?'تعديل راتب':'سجل راتب', f, vals, async function(v){
+    await api('apiSavePayroll',{code:rec?rec.code:'',member:v.member,month:v.month,basic:v.basic,allowances:v.allowances||0,deductions:v.deductions||0,status:v.status||'مسودة',notes:v.notes});
+    toast(rec?'تم التحديث':'تمت الإضافة'); renderPayroll();
+  }, rec ? async function(){ if(!confirm('متأكد من حذف السجل؟')) return; await api('apiDeletePayroll', rec.code); toast('تم الحذف'); renderPayroll(); } : null);
+}
+
+function payslip(rec){
+  if(!rec){ return; }
+  var cur=(S.boot.currency||'ج.م');
+  var company=(S.boot.company||'سيستم تشغيل الوكالة');
+  var net=payrollNet(rec);
+  var w=window.open('','_blank');
+  if(!w){ toast('اسمح بالنوافذ المنبثقة لعرض الإيصال',true); return; }
+  var h='<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>إيصال مرتب '+esc(rec.member)+'</title>';
+  h+='<style>body{font-family:"Cairo","Tajawal",Tahoma,sans-serif;padding:24px;color:#0f172a}.doc{max-width:620px;margin:0 auto;border:1px solid #e3e8ee;border-radius:16px;padding:24px}';
+  h+='h1{font-size:17px;margin:0 0 2px}p.sub{margin:0;font-size:12px;color:#64748b}.ttl{text-align:center;font-size:17px;margin:16px 0;padding:8px 0;border-top:1px dashed #e3e8ee;border-bottom:1px dashed #e3e8ee}';
+  h+='table{width:100%;border-collapse:collapse;margin:10px 0}td{padding:9px 6px;border-bottom:1px solid #f1f5f9;font-size:13.5px}td.k{color:#64748b;width:45%}td.v{font-weight:600;text-align:left}';
+  h+='.net{background:#f0fdfa;border:1px solid #99f6e4;border-radius:12px;padding:14px;text-align:center;margin-top:14px}.net .l{font-size:11.5px;color:#0f766e}.net .v{font-size:24px;font-weight:800;color:#0b4f4a}';
+  h+='.sign{display:flex;gap:20px;margin-top:30px;font-size:12px;color:#64748b}.sign div{flex:1;border-top:1px solid #e3e8ee;padding-top:6px;text-align:center}.note{margin-top:14px;font-size:11px;color:#64748b;text-align:center}';
+  h+='@media print{body{padding:0}.doc{border:0}}</style></head><body><div class="doc">';
+  h+='<h1>'+esc(company)+'</h1><p class="sub">إيصال مرتب</p>';
+  h+='<div class="ttl">إيصال مرتب — '+esc(rec.month||'')+'</div>';
+  h+='<table>';
+  h+='<tr><td class="k">العضو</td><td class="v">'+esc(rec.member)+'</td></tr>';
+  h+='<tr><td class="k">الشهر</td><td class="v">'+esc(rec.month||'—')+'</td></tr>';
+  h+='<tr><td class="k">الراتب الأساسي</td><td class="v">'+esc(nf(rec.basic))+' '+esc(cur)+'</td></tr>';
+  h+='<tr><td class="k">البدلات</td><td class="v">'+esc(nf(rec.allowances))+' '+esc(cur)+'</td></tr>';
+  h+='<tr><td class="k">الخصومات</td><td class="v">'+esc(nf(rec.deductions))+' '+esc(cur)+'</td></tr>';
+  h+='</table>';
+  h+='<div class="net"><div class="l">الصافي المستلم</div><div class="v">'+esc(nf(net))+' '+esc(cur)+'</div></div>';
+  h+='<div class="sign"><div>توقيع الموظف</div><div>ختم الإدارة</div></div>';
+  h+='<div class="note">إيصال داخلي صادر من '+esc(company)+' — '+(rec.code||'')+'</div>';
+  h+='</div><div style="max-width:620px;margin:14px auto;text-align:center"><button onclick="window.print()" style="padding:12px 20px;border:0;border-radius:10px;background:#0f766e;color:#fff;font-weight:700;font-family:inherit;font-size:15px;cursor:pointer">طباعة / حفظ PDF</button></div></body></html>';
+  w.document.open(); w.document.write(h); w.document.close();
+}
+
+/* ============ عمولات الأفلييت ============ */
+async function renderCommissions(){
+  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var rows;
+  try{ rows=await api('apiCommissions'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
+  var due=0, paid=0, sales=0;
+  rows.forEach(function(r){ due+=Number(r.due||0); paid+=Number(r.paid||0); sales+=Number(r.sales||0); });
+  var h='<div class="sec-title"><h2>العمولات</h2><div class="tools"><button class="btn small" id="addCom">+ سجل عمولة</button></div></div>';
+  h+='<div class="kpis">';
+  h+=kpi('إجمالي المبيعات', money(sales), nf(rows.length)+' سجل');
+  h+=kpi('العمولة المستحقة', money(due), '');
+  h+=kpi('المتبقي للدفع', money(Math.max(0,due-paid)), (due-paid)>0?'محتاج صرف':'كله مدفوع', (due-paid)>0?'warn':'good');
+  h+='</div>';
+  if(!rows.length){ h+='<div class="card"><div class="empty">مفيش عمولات مسجلة. اضغط «سجل عمولة».</div></div>'; }
+  else{
+    h+='<div class="card"><div class="tbl-wrap only-desk"><table class="tbl"><tr><th>الكود</th><th>الأفلييت</th><th>الشهر</th><th>النسبة %</th><th>المبيعات</th><th>العمولة</th><th>المدفوع</th><th>المتبقي</th><th>الحالة</th><th></th></tr>';
+    rows.forEach(function(r){
+      h+='<tr><td>'+esc(r.code)+'</td><td>'+esc(r.affiliate)+'</td><td>'+esc(r.month||'—')+'</td><td>'+nf(r.pct)+'</td><td>'+money(r.sales)+'</td><td><b>'+money(r.due)+'</b></td><td>'+money(r.paid)+'</td><td>'+money(r.remaining)+'</td><td>'+badge(r.status)+'</td>';
+      h+='<td><button class="btn small ghost" data-edit="'+esc(r.code)+'">تعديل</button></td></tr>';
+    });
+    h+='</table></div><div class="body only-mob">';
+    rows.forEach(function(r){
+      h+='<div class="mob-card"><div class="r1"><div><div class="nm">'+esc(r.affiliate)+'</div><div class="sub">'+esc(r.month||'—')+' • نسبة '+nf(r.pct)+'%</div></div>'+badge(r.status)+'</div>';
+      h+='<div class="r2"><span>مبيعات '+money(r.sales)+'</span><span>عمولة '+money(r.due)+'</span><span>متبقي '+money(r.remaining)+'</span></div>';
+      h+='<div style="margin-top:8px"><button class="btn small ghost" data-edit="'+esc(r.code)+'">تعديل</button></div></div>';
+    });
+    h+='</div></div>';
+  }
+  h+='<div class="foot-note">العمولة بتتحسب تلقائيًا: المبيعات × النسبة، والمتبقي = العمولة − المدفوع.</div>';
+  m.innerHTML=h;
+  $('addCom').onclick=function(){ commissionForm(null); };
+  m.querySelectorAll('[data-edit]').forEach(function(el){
+    el.onclick=function(ev){ ev.stopPropagation(); var c=el.getAttribute('data-edit'); commissionForm(rows.filter(function(x){return x.code===c;})[0]); };
+  });
+}
+
+function commissionForm(rec){
+  var f=[
+    {k:'affiliate',l:'الأفلييت',t:'text',req:1},
+    {k:'month',l:'الشهر',t:'text'},
+    {k:'pct',l:'نسبة العمولة %',t:'number',req:1},
+    {k:'sales',l:'إجمالي المبيعات',t:'number'},
+    {k:'paid',l:'المدفوع من العمولة',t:'number'},
+    {k:'notes',l:'ملاحظات',t:'textarea',span:2}
+  ];
+  var vals = rec ? {affiliate:rec.affiliate, month:rec.month, pct:rec.pct, sales:rec.sales, paid:rec.paid, notes:rec.notes} : {paid:0, sales:0};
+  openForm(rec?'تعديل عمولة':'سجل عمولة', f, vals, async function(v){
+    await api('apiSaveCommission',{code:rec?rec.code:'',affiliate:v.affiliate,month:v.month,pct:v.pct,sales:v.sales||0,paid:v.paid||0,notes:v.notes});
+    toast(rec?'تم التحديث':'تمت الإضافة'); renderCommissions();
+  }, rec ? async function(){ if(!confirm('متأكد من حذف السجل؟')) return; await api('apiDeleteCommission', rec.code); toast('تم الحذف'); renderCommissions(); } : null);
 }
 
 /* ============ نموذج عام ============ */
