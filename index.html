@@ -271,6 +271,18 @@ var NAV = [
   {k:'payments',t:'المدفوعات'},
   {k:'payroll',t:'الرواتب'},
   {k:'commissions',t:'العمولات'},
+  {k:'content',t:'المحتوى'},
+  {k:'designs',t:'التصميمات'},
+  {k:'ads',t:'الإعلانات'},
+  {k:'reports',t:'التقارير'},
+  {k:'finance',t:'المالية'},
+  {k:'kpi',t:'مؤشرات الأداء'},
+  {k:'meetings',t:'الاجتماعات'},
+  {k:'issues',t:'المشكلات'},
+  {k:'files',t:'الملفات'},
+  {k:'sop',t:'إجراءات العمل'},
+  {k:'leads',t:'الليدز'},
+  {k:'articles',t:'المقالات'},
   {k:'settings',t:'الإعدادات'}
 ];
 
@@ -314,6 +326,18 @@ function go(k){
   else if(k==='payments') renderPayments();
   else if(k==='payroll') renderPayroll();
   else if(k==='commissions') renderCommissions();
+  else if(k==='content') renderContent();
+  else if(k==='designs') renderDesigns();
+  else if(k==='ads') renderAds();
+  else if(k==='reports') renderReports();
+  else if(k==='finance') renderFinance();
+  else if(k==='kpi') renderKpi();
+  else if(k==='meetings') renderMeetings();
+  else if(k==='issues') renderIssues();
+  else if(k==='files') renderFiles();
+  else if(k==='sop') renderSop();
+  else if(k==='leads') renderLeads();
+  else if(k==='articles') renderArticles();
   else if(k==='settings') renderSettings();
 }
 
@@ -570,7 +594,7 @@ async function renderSettings(){
   h+=fld('st_reportCadence','دورية التقارير',s.reportCadence||'');
   h+=fld('st_receiptPrefix','بادئة رقم الإيصال',s.receiptPrefix||'RCP');
   h+=fld('st_fawryNumber','رقم فوري',s.fawryNumber||'');
-  h+=fld('st_instapayNumber','عنوان إنستاباي',s.instapayNumber||'');
+  h+=fld('st_instapayNumber','إنستاباي (رقم أو رابط دفع)',s.instapayNumber||'');
   h+=fld('st_vodafoneCashNumber','رقم فودافون كاش',s.vodafoneCashNumber||'');
   h+=fld('st_etisalatCashNumber','رقم اتصالات كاش',s.etisalatCashNumber||'');
   h+='</div><div class="form-actions"><button class="btn" id="saveSet">حفظ الإعدادات</button></div></div></div>';
@@ -1141,6 +1165,190 @@ function commissionForm(rec){
     toast(rec?'تم التحديث':'تمت الإضافة'); renderCommissions();
   }, rec ? async function(){ if(!confirm('متأكد من حذف السجل؟')) return; await api('apiDeleteCommission', rec.code); toast('تم الحذف'); renderCommissions(); } : null);
 }
+
+/* ============ شاشات عامة للتابات (محتوى/تصميمات/إعلانات/تقارير/مالية/KPI/اجتماعات/مشكلات/ملفات/SOP/ليدز/مقالات) ============ */
+var TABS_DEF = {
+  content:      {tab:'المحتوى',    title:'خطة المحتوى', key:'الكود', prefix:'CNT-'},
+  designs:      {tab:'التصميمات',  title:'التصميمات',   key:'الكود', prefix:'DSN-'},
+  ads:          {tab:'الإعلانات',  title:'الإعلانات',   key:'الكود', prefix:'ADS-'},
+  reports:      {tab:'التقارير',   title:'التقارير',    key:'الكود', prefix:'RPT-'},
+  finance:      {tab:'المالية',    title:'المالية',     key:'رقم الحركة', prefix:'FIN-'},
+  kpi:          {tab:'KPI',        title:'مؤشرات الأداء', key:'الكود', prefix:'KPI-'},
+  meetings:     {tab:'الاجتماعات', title:'الاجتماعات',  key:'الكود', prefix:'MTG-'},
+  issues:       {tab:'المشكلات',   title:'المشكلات',    key:'الكود', prefix:'ISS-'},
+  files:        {tab:'الملفات',    title:'الملفات',     key:'الكود', prefix:'FIL-'},
+  sop:          {tab:'SOP',        title:'إجراءات العمل', key:'الكود', prefix:'SOP-'},
+  leads:        {tab:'الليدز',     title:'الليدز',      key:'الكود', prefix:'LED-'},
+  articles:     {tab:'المقالات',   title:'المقالات',    key:'الكود', prefix:'ART-'}
+};
+
+function tabDef(k){
+  var d=TABS_DEF[k];
+  if(!d) throw new Error('شاشة غير معروفة: '+k);
+  return d;
+}
+function fieldType(h){
+  var s=String(h||'');
+  if(s.indexOf('تاريخ')>=0 || s==='من' || s==='إلى') return 'date';
+  if(s.indexOf('الوقت')>=0) return 'text';
+  if(/نسبة|مبلغ|المصروف|الإيراد|قيمة|عدد|الوزن|المستهدف|الفعلي|الظهور|النقرات|العملاء المحتملون|المصروف/.test(s)) return 'number';
+  if(/ملاحظات|النص|الفكرة|الأجندة|القرارات|الخطوات|المحتوى|الإنجازات|التحديات|التوصيات|الحل|المدخلات|المخرجات/.test(s)) return 'textarea';
+  return 'text';
+}
+function numv(v){ var n=Number(String(v==null?'':v).replace(/[^\d.\-]/g,'')); return isNaN(n)?0:n; }
+
+/* ---- حسابات مشتقة ---- */
+function adsMetrics(r){
+  var spend=numv(r['المصروف']), imp=numv(r['الظهور']), clk=numv(r['النقرات']), leads=numv(r['العملاء المحتملون']), rev=numv(r['قيمة المبيعات']);
+  return {
+    ctr: imp>0 ? (clk/imp*100) : 0,
+    cpc: clk>0 ? (spend/clk) : 0,
+    cpl: leads>0 ? (spend/leads) : 0,
+    roas: spend>0 ? (rev/spend) : 0
+  };
+}
+function fmtPct(n){ return (Math.round(n*100)/100)+'%'; }
+function fmtNum(n){ return (Math.round(n*100)/100).toLocaleString('ar-EG'); }
+
+async function renderGeneric(k){
+  var def=tabDef(k);
+  var m=$('main'); m.innerHTML='<div class="empty">جاري التحميل…</div>';
+  var data;
+  try{ data=await api('apiListRows', def.tab); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
+  var rows=data.rows||[];
+  var cols=(data.headers||[]).filter(function(h){ return h && h!==def.key; });
+
+  var h='<div class="sec-title"><h2>'+esc(def.title)+'</h2><div class="tools">';
+  if(k==='leads') h+='<button class="btn small ghost" id="csvBtn">تصدير CSV</button>';
+  h+='<button class="btn small" id="addRow">+ سجل جديد</button></div></div>';
+
+  /* KPIs */
+  h+='<div class="kpis">';
+  if(k==='ads'){
+    var spend=0, rev=0, clk=0, imp=0, leads=0;
+    rows.forEach(function(r){ var r2=adsMetrics(r); spend+=numv(r['المصروف']); rev+=numv(r['قيمة المبيعات']); clk+=numv(r['النقرات']); imp+=numv(r['الظهور']); leads+=numv(r['العملاء المحتملون']); });
+    h+=kpi('عدد الحملات', nf(rows.length), '');
+    h+=kpi('إجمالي المصروف', money(spend), '');
+    h+=kpi('إجمالي المبيعات', money(rev), '', 'good');
+    h+=kpi('CTR', imp>0?fmtPct(clk/imp*100):'—', 'نقرات ÷ ظهور');
+    h+=kpi('CPC', clk>0?money(spend/clk):'—', 'مصروف ÷ نقرات');
+    h+=kpi('CPL', leads>0?money(spend/leads):'—', 'مصروف ÷ عملاء محتملون');
+    h+=kpi('ROAS', spend>0?fmtNum(rev/spend):'—', 'مبيعات ÷ مصروف', (spend>0&&rev/spend>=1)?'good':'warn');
+  } else if(k==='finance'){
+    var inn=0, out=0;
+    rows.forEach(function(r){ var v=numv(r['المبلغ']); var t=String(r['النوع']||''); if(t.indexOf('صادر')>=0||t.indexOf('مصروف')>=0||t.indexOf('خرج')>=0) out+=v; else inn+=v; });
+    h+=kpi('عدد الحركات', nf(rows.length), '');
+    h+=kpi('إجمالي الوارد', money(inn), '', 'good');
+    h+=kpi('إجمالي الصادر', money(out), '', 'warn');
+    h+=kpi('الرصيد', money(inn-out), '', (inn-out)>=0?'good':'bad');
+  } else if(k==='kpi'){
+    var sumW=0, ach=0, cnt=0;
+    rows.forEach(function(r){ var t=numv(r['المستهدف']), a=numv(r['الفعلي']); sumW+=numv(r['الوزن']); if(t>0){ ach+=Math.min(100, a/t*100); cnt++; } });
+    h+=kpi('عدد المؤشرات', nf(rows.length), '');
+    h+=kpi('إجمالي الأوزان', fmtNum(sumW)+'%', sumW===100?'الوزن مضبوط':'راجع الأوزان', sumW===100?'good':'warn');
+    h+=kpi('متوسط التحقيق', cnt?fmtPct(ach/cnt):'—', 'الفعلي ÷ المستهدف', (cnt&&ach/cnt>=100)?'good':'warn');
+  } else {
+    h+=kpi('عدد السجلات', nf(rows.length), '');
+    if(rows.length) h+=kpi('آخر تحديث', esc(String(rows[rows.length-1][def.key]||'—')), '');
+  }
+  h+='</div>';
+
+  if(!rows.length){
+    h+='<div class="card"><div class="empty">مفيش سجلات في «'+esc(def.title)+'» لسه. اضغط «سجل جديد».</div></div>';
+  } else {
+    h+='<div class="card"><div class="tbl-wrap only-desk"><table class="tbl"><tr><th>'+esc(def.key)+'</th>';
+    cols.forEach(function(c){ h+='<th>'+esc(c)+'</th>'; });
+    if(k==='ads') h+='<th>CTR</th><th>CPC</th><th>CPL</th><th>ROAS</th>';
+    if(k==='kpi') h+='<th>التحقيق</th>';
+    if(k==='finance') h+='<th>الرصيد بعدها</th>';
+    h+='<th></th></tr>';
+    var running=0;
+    rows.forEach(function(r){
+      h+='<tr><td>'+esc(r._key||'')+'</td>';
+      cols.forEach(function(c){ h+='<td>'+esc(r[c]==null?'':r[c])+'</td>'; });
+      if(k==='ads'){ var mt=adsMetrics(r);
+        h+='<td>'+fmtPct(mt.ctr)+'</td><td>'+(mt.cpc?money(mt.cpc):'—')+'</td><td>'+(mt.cpl?money(mt.cpl):'—')+'</td><td>'+fmtNum(mt.roas)+'</td>';
+      }
+      if(k==='kpi'){ var t=numv(r['المستهدف']), a=numv(r['الفعلي']); var p=t>0?(a/t*100):0;
+        h+='<td>'+fmtPct(p)+'</td>';
+      }
+      if(k==='finance'){ var v=numv(r['المبلغ']); var ty=String(r['النوع']||''); var isOut=(ty.indexOf('صادر')>=0||ty.indexOf('مصروف')>=0||ty.indexOf('خرج')>=0); running+= isOut?-v:v; h+='<td>'+money(running)+'</td>'; }
+      h+='<td><button class="btn small ghost" data-edit="'+esc(r._key||'')+'">تعديل</button></td></tr>';
+    });
+    h+='</table></div><div class="body only-mob">';
+    rows.forEach(function(r){
+      h+='<div class="mob-card"><div class="r1"><div><div class="nm">'+esc(r[cols[0]]==null?'':r[cols[0]])+'</div><div class="sub">'+esc(r._key||'')+'</div></div>';
+      if(cols[1]) h+='<div class="small">'+esc(r[cols[1]]==null?'':r[cols[1]])+'</div>';
+      h+='</div><div class="r2">';
+      cols.slice(2,6).forEach(function(c){ if(r[c]!=null && String(r[c])!=='') h+='<span>'+esc(c)+': '+esc(r[c])+'</span>'; });
+      h+='</div>';
+      if(k==='ads'){ var mt2=adsMetrics(r); h+='<div class="r2"><span>CTR '+fmtPct(mt2.ctr)+'</span><span>CPC '+fmtNum(mt2.cpc)+'</span><span>CPL '+fmtNum(mt2.cpl)+'</span><span>ROAS '+fmtNum(mt2.roas)+'</span></div>'; }
+      if(k==='kpi'){ var t2=numv(r['المستهدف']), a2=numv(r['الفعلي']); h+='<div class="r2"><span>مستهدف '+fmtNum(t2)+'</span><span>فعلي '+fmtNum(a2)+'</span><span>'+fmtPct(t2>0?a2/t2*100:0)+'</span></div>'; }
+      h+='<div style="margin-top:8px"><button class="btn small ghost" data-edit="'+esc(r._key||'')+'">تعديل</button></div></div>';
+    });
+    h+='</div></div>';
+  }
+  m.innerHTML=h;
+
+  $('addRow').onclick=function(){ genericForm(k, null, cols, rows); };
+  m.querySelectorAll('[data-edit]').forEach(function(el){
+    el.onclick=function(ev){ ev.stopPropagation(); var key=el.getAttribute('data-edit'); genericForm(k, rows.filter(function(x){return String(x._key)===String(key);})[0], cols, rows); };
+  });
+  if(k==='leads' && $('csvBtn')) $('csvBtn').onclick=function(){ exportCsv(def, cols, rows); };
+}
+
+function genericForm(k, rec, cols, rows){
+  var def=tabDef(k);
+  var f=cols.map(function(c){ return {k:c, l:c, t:fieldType(c), req:false, span:(fieldType(c)==='textarea')?2:0}; });
+  var vals={};
+  if(rec) cols.forEach(function(c){ vals[c]=rec[c]==null?'':rec[c]; });
+  openForm(rec?('تعديل — '+def.title):('سجل جديد — '+def.title), f, vals, async function(v){
+    var payload={};
+    Object.keys(v).forEach(function(key){ payload[key]=v[key]; });
+    payload._key = rec ? rec._key : '';
+    await api('apiSaveRow', def.tab, payload);
+    toast(rec?'تم التحديث':'تمت الإضافة');
+    renderGeneric(k);
+  }, rec ? async function(){ if(!confirm('متأكد من حذف السجل؟')) return; await api('apiDeleteRow', def.tab, rec._key); toast('تم الحذف'); renderGeneric(k); } : null);
+}
+
+function exportCsv(def, cols, rows){
+  var lines=[];
+  var head=[def.key].concat(cols);
+  lines.push(head.map(csvCell).join(','));
+  rows.forEach(function(r){
+    var arr=[r._key||''];
+    cols.forEach(function(c){ arr.push(r[c]==null?'':r[c]); });
+    lines.push(arr.map(csvCell).join(','));
+  });
+  var csv='\uFEFF'+lines.join('\r\n');
+  var blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=def.tab+'-'+new Date().toISOString().slice(0,10)+'.csv';
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },1500);
+  toast('تم تصدير '+rows.length+' سجل');
+}
+function csvCell(v){
+  var s=String(v==null?'':v);
+  if(s.indexOf('"')>=0) s=s.replace(/"/g,'""');
+  if(/[",\r\n]/.test(s)) s='"'+s+'"';
+  return s;
+}
+
+function renderContent(){ return renderGeneric('content'); }
+function renderDesigns(){ return renderGeneric('designs'); }
+function renderAds(){ return renderGeneric('ads'); }
+function renderReports(){ return renderGeneric('reports'); }
+function renderFinance(){ return renderGeneric('finance'); }
+function renderKpi(){ return renderGeneric('kpi'); }
+function renderMeetings(){ return renderGeneric('meetings'); }
+function renderIssues(){ return renderGeneric('issues'); }
+function renderFiles(){ return renderGeneric('files'); }
+function renderSop(){ return renderGeneric('sop'); }
+function renderLeads(){ return renderGeneric('leads'); }
+function renderArticles(){ return renderGeneric('articles'); }
 
 /* ============ نموذج عام ============ */
 function openForm(title, fields, vals, onSave, onDelete){
