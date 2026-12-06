@@ -4,29 +4,36 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إيصال استلام</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+
 <style>
-:root{--primary:#0f766e;--dark:#0b4f4a;--line:#e3e8ee;--muted:#64748b;--text:#0f172a}
+:root{--primary:#006d58;--dark:#00382d;--line:#e1e7e4;--muted:#5d6b66;--text:#0f1512}
 *{box-sizing:border-box}
 .hidden{display:none!important}
 body{margin:0;padding:18px;background:#eef2f5;color:var(--text);font-family:"Cairo","Tajawal","Segoe UI",Tahoma,system-ui,sans-serif;font-size:14px;line-height:1.7}
+h1,h2{font-family:"Tajawal","Cairo","Segoe UI",Tahoma,sans-serif}
 .wrap{max-width:640px;margin:0 auto}
 .doc{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px 22px;position:relative;overflow:hidden}
-.doc:before{content:"";position:absolute;inset:0 0 auto 0;height:6px;background:linear-gradient(90deg,#0b4f4a,#0f766e,#14b8a6)}
+.doc:before{content:"";position:absolute;inset:0 0 auto 0;height:6px;background:linear-gradient(90deg,#00382d,#006d58,#14b8a6)}
 .head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:16px}
 .brand{display:flex;gap:10px;align-items:center}
-.brand .mark{width:44px;height:44px;border-radius:12px;background:linear-gradient(140deg,#0f766e,#0b4f4a);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:19px}
+.brand .mark{width:44px;height:44px;border-radius:12px;background:transparent;object-fit:contain;flex:0 0 auto}
 .brand h1{margin:0;font-size:16px;line-height:1.3}
 .brand p{margin:0;font-size:11.5px;color:var(--muted)}
 .serial{text-align:left;font-size:11.5px;color:var(--muted)}
 .serial b{display:block;font-size:15px;color:var(--dark);font-family:monospace,monospace;direction:ltr}
 h2.ttl{text-align:center;font-size:17px;margin:6px 0 18px;padding:8px 0;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);letter-spacing:.5px}
 table.info{width:100%;border-collapse:collapse;margin-bottom:14px}
-table.info td{padding:8px 6px;border-bottom:1px solid #f1f5f9;font-size:13.5px;vertical-align:top}
+table.info td{padding:8px 6px;border-bottom:1px solid #eef2f0;font-size:13.5px;vertical-align:top}
 table.info td.k{color:var(--muted);width:38%}
 table.info td.v{font-weight:600}
-.amount{background:#f0fdfa;border:1px solid #99f6e4;border-radius:12px;padding:14px;text-align:center;margin:14px 0}
-.amount .lbl{font-size:11.5px;color:#0f766e}
-.amount .val{font-size:26px;font-weight:800;color:#0b4f4a;margin-top:2px}
+.amount{background:#e8f2ee;border:1px solid #a7d8c9;border-radius:12px;padding:14px;text-align:center;margin:14px 0}
+.amount .lbl{font-size:11.5px;color:#006d58}
+.amount .val{font-size:26px;font-weight:800;color:#00382d;margin-top:2px}
 .stamp{position:absolute;left:34px;bottom:150px;width:112px;height:112px;pointer-events:none;border:3px solid rgba(15,118,110,.5);border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:rgba(15,118,110,.75);transform:rotate(-11deg);font-weight:800;font-size:12px;text-align:center;line-height:1.3}
 .stamp b{font-size:15px;display:block;margin-bottom:2px}
 .sign{margin-top:34px;display:flex;justify-content:space-between;gap:20px;font-size:12px;color:var(--muted)}
@@ -77,7 +84,7 @@ function fail(m){ $('boot').innerHTML='<div class="err">'+esc(m)+'</div>'; }
   var mark=String(company).trim().charAt(0)||'و';
   var h='';
   h+='<div class="doc">';
-  h+='<div class="head"><div class="brand"><div class="mark">'+esc(mark)+'</div><div><h1>'+esc(company)+'</h1><p>إيصال استلام مبلغ</p></div></div>';
+  h+='<div class="head"><div class="brand"><img class="mark" src="logo-mark.png" alt="رحاب"><div><h1>'+esc(company)+'</h1><p>إيصال استلام مبلغ</p></div></div>';
   h+='<div class="serial">رقم الإيصال<b>'+esc(p.receipt||p.ref)+'</b></div></div>';
   h+='<h2 class="ttl">إيصال استلام</h2>';
   h+='<table class="info">';
