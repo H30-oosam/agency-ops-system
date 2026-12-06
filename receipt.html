@@ -11,14 +11,14 @@
 <link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAMAAABg3Am1AAAAwFBMVEUAAAAAOCwAbFcAclwAVVQAWkYAMSYAMycAYk4APDoAf38AZlAAW0cAXUgAYkwALSEAYUwAfz8AJRgALSIALSMAfwAAGhkAKR0ASjkAVQAAWEUANioALSIANSkAUTwARzYA//8ANxwAVTYAVD0AKh4AZjMAYEsAJycALiIAMCMANykARTUAemIAqlUABwAAJxsAKB4AKSAALSQASTcATT4ARUUAT0AAUTwAUD0AXEgAYVIA/wAAAAAAAAAAAAAAAABMa9ApAAAAQHRSTlMA/Pz+A0qw1akHAs5uj5NMeQQXdqoCDS4sAy54lJUrEwEREkdFBVMGzDxPc/8DJG6xN+ZJiwtDYYWtIgEAAAAAdnYZ7AAAAkhJREFUeNq1ltmWojAQhssQQiAEBFERAZfuttfZ95n3f6+pIEvoJogXXRd6Dvxfkqr6KwowEB6lHlwRlXi/BEjndQQ2LMeI1LZLgDuwrTpeOFCz3OUEgx8BbFKHFZgBD7hVaYSrAeYdaKuy/ElABNJqRe8CULi57kha0odpALiuVJpgF40CbhR1j+6yvz/UtxmonVO1P2eMJUmCn2bAg4Mv0S9VzNrodTrq6W2iHCNKtYczBMzRWesVNAdJ68di928YIBk6Mm0cG0HQ9MrG3QYATAF2sp0RWle+OuqHwR3KPfzJmtLobvAHAXwMUnZ16tyAR90PAKj3yVEb2iUmYVlYKF+togEn9VBguW+I3WuEC74gBN/cQw/IiOCnGOAnCVBjig6IK5WH64tXzgi3iyq2i1gHVKPoUWWSgtcbAdZqQg1wziW0VXtcMACPGpCjjGJ9LNkzknmHtVoX9fyewhQgwRd4RaHBXt96OrBuASeOIBXYnvLNsOlAWyVnrQbOIvytXgdYYw12gIPELvsAHowA4dneDFNJxQuRnz7SDYwAVeXXarJWeHME289P++G7i3Upn8NXcuY8mi471ulVhrZAeYJ1MjjOOwMM3yv5iQuJ8lkBsBneYQn5zMm/KJfDbs757/wB+cXYT9SqvkCyOQ+2eZX+rWl5bYoyX34vHs62WI0MTJ159uu5SL62jhqPY/ntuWi7V8QXj/PUqdXpL+kpJJ08hMvZatZYTPqn0ADKcpeXbzrNwrg2xpS4DasbZXPNPxjqThT+B8p+IB6T3HmQAAAAAElFTkSuQmCC">
 
 <style>
-:root{--primary:#006d58;--dark:#00382d;--line:#e1e7e4;--muted:#5d6b66;--text:#0f1512}
+:root{--primary:#216954;--dark:#16382E;--gold:#C9A24A;--paper:#F7E7D2;--card:#FDF3E6;--line:#E3CDB0;--muted:#7A6A58;--text:#2A2119}
 *{box-sizing:border-box}
 .hidden{display:none!important}
-body{margin:0;padding:18px;background:#eef2f5;color:var(--text);font-family:"Cairo","Tajawal","Segoe UI",Tahoma,system-ui,sans-serif;font-size:14px;line-height:1.7}
+body{margin:0;padding:18px;background:var(--paper);color:var(--text);font-family:"Cairo","Tajawal","Segoe UI",Tahoma,system-ui,sans-serif;font-size:14px;line-height:1.7}
 h1,h2{font-family:"Tajawal","Cairo","Segoe UI",Tahoma,sans-serif}
 .wrap{max-width:640px;margin:0 auto}
-.doc{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px 22px;position:relative;overflow:hidden}
-.doc:before{content:"";position:absolute;inset:0 0 auto 0;height:6px;background:linear-gradient(90deg,#00382d,#006d58,#14b8a6)}
+.doc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px 22px;position:relative;overflow:hidden}
+.doc:before{content:"";position:absolute;inset:0 0 auto 0;height:6px;background:linear-gradient(90deg,#16382E,#216954,#C9A24A)}
 .head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:16px}
 .brand{display:flex;gap:10px;align-items:center}
 .brand .mark{width:44px;height:44px;border-radius:12px;background:transparent;object-fit:contain;flex:0 0 auto}
@@ -28,14 +28,18 @@ h1,h2{font-family:"Tajawal","Cairo","Segoe UI",Tahoma,sans-serif}
 .serial b{display:block;font-size:15px;color:var(--dark);font-family:monospace,monospace;direction:ltr}
 h2.ttl{text-align:center;font-size:17px;margin:6px 0 18px;padding:8px 0;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);letter-spacing:.5px}
 table.info{width:100%;border-collapse:collapse;margin-bottom:14px}
-table.info td{padding:8px 6px;border-bottom:1px solid #eef2f0;font-size:13.5px;vertical-align:top}
+table.info td{padding:8px 6px;border-bottom:1px solid #EAD9C2;font-size:13.5px;vertical-align:top}
 table.info td.k{color:var(--muted);width:38%}
 table.info td.v{font-weight:600}
-.amount{background:#e8f2ee;border:1px solid #a7d8c9;border-radius:12px;padding:14px;text-align:center;margin:14px 0}
-.amount .lbl{font-size:11.5px;color:#006d58}
-.amount .val{font-size:26px;font-weight:800;color:#00382d;margin-top:2px}
-.stamp{position:absolute;left:34px;bottom:150px;width:112px;height:112px;pointer-events:none;border:3px solid rgba(15,118,110,.5);border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:rgba(15,118,110,.75);transform:rotate(-11deg);font-weight:800;font-size:12px;text-align:center;line-height:1.3}
-.stamp b{font-size:15px;display:block;margin-bottom:2px}
+.amount{background:#F4E7D2;border:1px solid #D9C097;border-radius:12px;padding:14px;text-align:center;margin:14px 0}
+.amount .lbl{font-size:11.5px;color:#216954}
+.amount .val{font-size:26px;font-weight:800;color:#16382E;margin-top:2px}
+.stamp{position:absolute;left:14px;bottom:44px;width:120px;height:120px;pointer-events:none;transform:rotate(-9deg);opacity:.9;mix-blend-mode:multiply}
+.stamp svg{width:100%;height:100%;display:block}
+.stamp .ink{fill:#216954;stroke:#216954}
+.stamp .ring{fill:none;stroke:#216954}
+.stamp .ringtxt{fill:#216954;font-family:Georgia,"Times New Roman",serif;font-size:10.5px;letter-spacing:2.2px}
+.stamp .word{fill:#216954;font-family:"Cairo","Tajawal",Tahoma,sans-serif;font-size:23px;font-weight:800}
 .sign{margin-top:34px;display:flex;justify-content:space-between;gap:20px;font-size:12px;color:var(--muted)}
 .sign div{border-top:1px solid var(--line);padding-top:6px;flex:1;text-align:center}
 .note{margin-top:14px;font-size:11px;color:var(--muted);text-align:center}
@@ -97,7 +101,16 @@ function fail(m){ $('boot').innerHTML='<div class="err">'+esc(m)+'</div>'; }
   if(p.notes){h+='<tr><td class="k">البيان</td><td class="v">'+esc(p.notes)+'</td></tr>';}
   h+='</table>';
   h+='<div class="amount"><div class="lbl">المبلغ المستلم</div><div class="val">'+nf(p.amount)+' '+esc(cur)+'</div></div>';
-  h+='<div class="stamp"><b>مدفوع</b>'+esc(company.length>18?company.slice(0,18):company)+'</div>';
+  h+='<div class="stamp" aria-hidden="true"><svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">'
+    +'<defs><path id="sa-top" d="M 30,100 A 70,70 0 0 1 170,100" fill="none"/><path id="sa-bot" d="M 30,100 A 70,70 0 0 0 170,100" fill="none"/></defs>'
+    +'<circle class="ring" cx="100" cy="100" r="97" stroke-width="9" stroke-dasharray="2.6 5.2" opacity=".85"/>'
+    +'<circle class="ring" cx="100" cy="100" r="89" stroke-width="1.7"/>'
+    +'<circle class="ring" cx="100" cy="100" r="60" stroke-width="1.5"/>'
+    +'<text class="ringtxt" text-anchor="middle"><textPath href="#sa-top" startOffset="50%">REHAB</textPath></text>'
+    +'<text class="ringtxt" text-anchor="middle"><textPath href="#sa-bot" startOffset="50%">FOR MARKETING</textPath></text>'
+    +'<g class="ink" stroke-linecap="round"><rect x="72" y="58" width="13" height="28" rx="6.5" stroke="none"/><rect x="90" y="47" width="13" height="39" rx="6.5" stroke="none"/><rect x="108" y="36" width="13" height="50" rx="6.5" stroke="none"/><path d="M 66,99 C 92,97 114,91 137,81" fill="none" stroke-width="4.4"/></g>'
+    +'<text class="word" x="100" y="132" text-anchor="middle">مدفوع</text>'
+    +'</svg></div>';
   h+='<div class="sign"><div>توقيع المستلم</div><div>ختم الإدارة</div></div>';
   h+='<div class="note">هذا الإيصال صادر إلكترونيًا من شركة رحاب، وصالح بعد التأكيد من الإدارة.</div>';
   h+='</div>';
