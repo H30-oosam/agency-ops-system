@@ -67,6 +67,8 @@ function $(id){return document.getElementById(id);}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function nf(n){if(n==null||n==='')return '0';return Number(n||0).toLocaleString('ar-EG');}
 async function gs(fn){var args=[].slice.call(arguments,1);var res=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args})});if(!res.ok)throw new Error('خطأ في الخادم ('+res.status+')');return await res.json();}
+var PROXY_URL='https://agency-ops-system.vercel.app/api/read';
+async function rds(fn){var args=[].slice.call(arguments,1);try{var res=await fetch(PROXY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fn:fn,args:args})});if(!res.ok)throw new Error('proxy');return await res.json();}catch(e){return await gs.apply(null,[fn].concat(args));}}
 function fail(m){ $('boot').innerHTML='<div class="err">'+esc(m)+'</div>'; }
 (async function(){
   var qs=new URLSearchParams(location.search);
@@ -74,8 +76,8 @@ function fail(m){ $('boot').innerHTML='<div class="err">'+esc(m)+'</div>'; }
   if(!t||!ref){ fail('الرابط مش كامل. افتح الإيصال من بوابة الدفع.'); return; }
   $('back').href='pay.html?t='+encodeURIComponent(t);
   var company='', cur='ج.م', info;
-  try{ var pub=await gs('apiPublic'); if(pub&&pub.company) company=pub.company; }catch(e){}
-  try{ info=await gs('apiPayInfo',t); }catch(e){ fail(e.message); return; }
+  try{ var pub=await rds('apiPublic'); if(pub&&pub.company) company=pub.company; }catch(e){}
+  try{ info=await rds('apiPayInfo',t); }catch(e){ fail(e.message); return; }
   if(info.currency) cur=info.currency;
   var p=(info.payments||[]).filter(function(x){return x.ref===ref;})[0];
   if(!p){ fail('الإيصال مش موجود.'); return; }
