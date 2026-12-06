@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b4f4a">
+<title>بوابة الدفع</title>
+<style>
+:root{--primary:#0f766e;--primary-dark:#0b4f4a;--bg:#f4f6f8;--card:#fff;--line:#e3e8ee;--text:#0f172a;--muted:#64748b;--ok:#16a34a;--danger:#dc2626;--radius:14px;--shadow:0 1px 2px rgba(15,23,42,.06),0 8px 24px rgba(15,23,42,.06)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:"Cairo","Tajawal","Segoe UI",Tahoma,system-ui,sans-serif;font-size:15px;line-height:1.6}
+.hidden{display:none!important}
+header.top{background:linear-gradient(120deg,#0b4f4a,#0f766e);color:#fff;padding:16px}
+header.top .mark{width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;font-weight:700;margin-bottom:8px}
+header.top h1{margin:0;font-size:17px}
+header.top p{margin:2px 0 0;font-size:12.5px;opacity:.85}
+main{padding:14px;max-width:720px;margin:0 auto;padding-bottom:40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:14px;overflow:hidden}
+.card h3{margin:0;padding:12px 14px;font-size:14.5px;border-bottom:1px solid var(--line);background:#fbfcfd}
+.card .body{padding:12px 14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:11px 13px;box-shadow:var(--shadow)}
+.kpi .lbl{font-size:11.5px;color:var(--muted)}
+.kpi .val{font-size:19px;font-weight:700;margin-top:3px}
+.kpi.good .val{color:var(--ok)}.kpi.warn .val{color:#b45309}
+.row{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #f1f5f9;font-size:13.5px}
+.row:last-child{border-bottom:0}
+.row .nm{font-weight:600}
+.row .sub{font-size:11.5px;color:var(--muted)}
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:#eef2f7;color:#475569}
+.badge.done{background:#dcfce7;color:#166534}.badge.open{background:#fef3c7;color:#92400e}.badge.bad{background:#fee2e2;color:#991b1b}
+.field{margin-bottom:11px}
+.field label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:5px}
+.field input,.field select,.field textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font-family:inherit;font-size:15px;background:#fff}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:10px;padding:12px 16px;font-weight:700;background:var(--primary);color:#fff;font-family:inherit;font-size:15px;cursor:pointer}
+.btn.wide{width:100%}.btn:disabled{opacity:.6}
+.err{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:10px;padding:9px 12px;font-size:13px;margin-bottom:12px}
+.okmsg{background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;border-radius:10px;padding:10px 12px;font-size:13.5px;margin-bottom:12px}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #f1f5f9;font-size:13.5px}
+.ch:last-child{border-bottom:0}
+.ch .num{font-weight:700;direction:ltr;font-family:monospace,monospace}
+.ch .cp{border:1px solid var(--line);background:#fff;color:var(--primary);border-radius:8px;padding:5px 9px;font-size:12px;font-family:inherit}
+.thumb{max-width:100%;border-radius:10px;border:1px solid var(--line);margin-top:8px}
+.foot{text-align:center;font-size:11.5px;color:var(--muted);padding:6px 0 26px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:999px;font-size:13.5px;z-index:90}
+.toast.err{background:#b91c1c}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="mark" id="mark">و</div>
+  <h1 id="company">بوابة الدفع</h1>
+  <p id="client">جاري التحميل…</p>
+</header>
+<main>
+  <div id="boot" class="card"><div class="body">جاري التحميل…</div></div>
+  <div id="app" class="hidden">
+    <div class="kpis" id="kpis"></div>
+    <div class="card"><h3>المستحق عليك</h3><div class="body" id="instList"></div></div>
+    <div class="card"><h3>طرق التحويل</h3><div class="body" id="channels"></div></div>
+    <div class="card"><h3>ابعت إثبات التحويل</h3><div class="body">
+      <div id="err" class="err hidden"></div>
+      <div id="okm" class="okmsg hidden"></div>
+      <div class="field"><label>المبلغ اللي حوّلته</label><input id="fAmount" type="number" inputmode="decimal" placeholder="مثال: 1000"></div>
+      <div class="field"><label>طريقة الدفع</label><select id="fMethod"></select></div>
+      <div class="field"><label>صورة إثبات التحويل (سكرين شوت)</label><input id="fFile" type="file" accept="image/*"><div id="thumbWrap"></div></div>
+      <div class="field"><label>ملاحظات (اختياري)</label><textarea id="fNotes" rows="2" placeholder="مثال: تحويل باسم كذا رقم كذا"></textarea></div>
+      <button class="btn wide" id="sendBtn">ابعت الإثبات</button>
+      <div class="foot" style="padding-top:10px">هنراجع التحويل ونأكده، وبعدها بيظهرلك إيصال برقم مسلسل.</div>
+    </div></div>
+    <div class="card"><h3>مدفوعاتك</h3><div class="body" id="payList"></div></div>
+  </div>
+  <div class="foot">بوابة خاصة بك — الرابط ده بيخصك لوحدك.</div>
+</main>
+<div id="modal"></div>
+<script src="config.js"></script>
+<script>
+var API_URL=(window.AG_CONFIG&&window.AG_CONFIG.apiUrl)||'';
+var TOKEN='';
+var INFO=null;
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function nf(n){if(n==null||n==='')return '0';return Number(n||0).toLocaleString('ar-EG');}
+function money(n){return nf(n)+' '+((INFO&&INFO.currency)||'ج.م');}
+function badge(s){s=String(s||'');var c='';if(s.indexOf('مدفوع بالكامل')>=0||s==='مؤكد')c='done';else if(s.indexOf('جزئي')>=0||s.indexOf('بانتظار')>=0)c='open';else if(s.indexOf('مرفوض')>=0)c='bad';return '<span class="badge '+c+'">'+esc(s||'—')+'</span>';}
+function toast(m,e){var t=document.createElement('div');t.className='toast'+(e?' err':'');t.textContent=m;document.body.appendChild(t);setTimeout(function(){t.remove();},3000);}
+async function gs(fn){var args=[].slice.call(arguments,1);var res;try{res=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args})});}catch(e){throw new Error('تعذر الاتصال، اتأكد من الإنترنت');}if(!res.ok)throw new Error('خطأ في الخادم ('+res.status+')');return await res.json();}
+
+var proofData='';
+function pickFile(){
+  var f=$('fFile').files&&$('fFile').files[0];
+  if(!f){return;}
+  var rd=new FileReader();
+  rd.onload=function(){
+    var img=new Image();
+    img.onload=function(){
+      var max=1100, w=img.width, h=img.height;
+      if(w>max){ h=Math.round(h*max/w); w=max; }
+      var cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+      cv.getContext('2d').drawImage(img,0,0,w,h);
+      proofData=cv.toDataURL('image/jpeg',0.72);
+      $('thumbWrap').innerHTML='<img class="thumb" src="'+proofData+'" alt="إثبات التحويل">';
+    };
+    img.src=rd.result;
+  };
+  rd.readAsDataURL(f);
+}
+
+async function load(){
+  var qs=new URLSearchParams(location.search);
+  TOKEN=qs.get('t')||'';
+  if(!TOKEN){ $('boot').innerHTML='<div class="body"><div class="err">الرابط مش صالح. اطلب من الإدارة رابط بوابة الدفع بتاعك.</div></div>'; return; }
+  try{
+    var pub=await gs('apiPublic');
+    if(pub&&pub.company){ $('company').textContent=pub.company; $('mark').textContent=String(pub.company).trim().charAt(0); }
+  }catch(e){}
+  try{
+    INFO=await gs('apiPayInfo',TOKEN);
+  }catch(e){
+    $('boot').innerHTML='<div class="body"><div class="err">'+esc(e.message)+'</div></div>'; return;
+  }
+  $('boot').classList.add('hidden'); $('app').classList.remove('hidden');
+  $('client').textContent=INFO.client;
+  render();
+}
+
+function render(){
+  var tot=0,paid=0;
+  (INFO.installments||[]).forEach(function(r){ tot+=Number(r.total||0); paid+=Number(r.paid||0); });
+  $('kpis').innerHTML=
+    '<div class="kpi"><div class="lbl">الإجمالي</div><div class="val">'+money(tot)+'</div></div>'+
+    '<div class="kpi good"><div class="lbl">المدفوع</div><div class="val">'+money(paid)+'</div></div>'+
+    '<div class="kpi warn"><div class="lbl">المتبقي</div><div class="val">'+money(Math.max(0,tot-paid))+'</div></div>';
+
+  var il=INFO.installments||[];
+  if(!il.length){ $('instList').innerHTML='<div style="text-align:center;color:#64748b;padding:14px">مفيش مستحقات مسجلة باسمك.</div>'; }
+  else{
+    var h='';
+    il.forEach(function(r){
+      h+='<div class="row"><div><div class="nm">'+esc(r.program||'برنامج')+'</div><div class="sub">'+esc(r.code)+(r.dueDate?' • '+esc(r.dueDate):'')+'</div></div>'+
+         '<div style="text-align:left"><div>'+money(r.remaining)+' متبقي</div><div class="sub">من '+money(r.total)+'</div></div>'+
+         '<div>'+badge(r.status)+'</div></div>';
+    });
+    $('instList').innerHTML=h;
+  }
+
+  var ch=INFO.channels||{}, keys=Object.keys(ch), any=false, hh='';
+  keys.forEach(function(k){ if(ch[k]){ any=true; hh+='<div class="ch"><span>'+esc(k)+'</span><span class="num">'+esc(ch[k])+'</span><button class="cp" data-cp="'+esc(ch[k])+'">انسخ</button></div>'; } });
+  $('channels').innerHTML=any?hh:'<div style="color:#64748b;font-size:13.5px">الأرقام لسه مش متاحة على البوابة. كلم الإدارة تاخد بيانات التحويل.</div>';
+  document.querySelectorAll('[data-cp]').forEach(function(b){
+    b.onclick=function(){var v=b.getAttribute('data-cp');var ta=document.createElement('textarea');ta.value=v;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');toast('اتنسخ');}catch(e){toast('انسخه يدوي',true);}ta.remove();};
+  });
+
+  var ms=INFO.methods||[];
+  $('fMethod').innerHTML='<option value="">— اختار —</option>'+ms.map(function(x){return '<option value="'+esc(x)+'">'+esc(x)+'</option>';}).join('');
+  var rem=Math.max(0,tot-paid);
+  if(rem>0&&!$('fAmount').value){ $('fAmount').value=rem; }
+
+  var ps=INFO.payments||[];
+  if(!ps.length){ $('payList').innerHTML='<div style="text-align:center;color:#64748b;padding:14px">مفيش مدفوعات مسجلة لسه.</div>'; }
+  else{
+    var h2='';
+    ps.slice().reverse().forEach(function(r){
+      h2+='<div class="row"><div><div class="nm">'+money(r.amount)+'</div><div class="sub">'+esc(r.method)+' • '+esc(r.date||'')+' • '+esc(r.ref)+'</div></div><div>'+badge(r.status)+'</div>'+
+          '<div>'+(r.status==='مؤكد'&&r.receipt?'<button class="btn" style="padding:7px 11px;font-size:12.5px" data-rcp="'+esc(r.ref)+'">الإيصال '+esc(r.receipt)+'</button>':'')+'</div></div>';
+    });
+    $('payList').innerHTML=h2;
+    document.querySelectorAll('[data-rcp]').forEach(function(b){
+      b.onclick=function(){ location.href='receipt.html?t='+encodeURIComponent(TOKEN)+'&ref='+encodeURIComponent(b.getAttribute('data-rcp')); };
+    });
+  }
+}
+
+$('fFile').addEventListener('change',pickFile);
+$('sendBtn').onclick=async function(){
+  var e=$('err'), ok=$('okm');
+  e.classList.add('hidden'); ok.classList.add('hidden');
+  var amount=$('fAmount').value, method=$('fMethod').value, notes=$('fNotes').value;
+  if(!amount||Number(amount)<=0){ e.textContent='اكتب المبلغ اللي حوّلته'; e.classList.remove('hidden'); return; }
+  if(!method){ e.textContent='اختار طريقة الدفع'; e.classList.remove('hidden'); return; }
+  this.disabled=true; this.textContent='جاري الإرسال…';
+  try{
+    var rec={amount:amount,method:method,notes:notes};
+    if(proofData) rec.proofImage=proofData;
+    var r=await gs('apiPaySubmit',TOKEN,rec);
+    if(r.error) throw new Error(r.error);
+    ok.textContent=r.message||'وصلنا إثباتك، هيتراجع قريب.';
+    ok.classList.remove('hidden');
+    proofData=''; $('thumbWrap').innerHTML=''; $('fFile').value=''; $('fNotes').value='';
+    try{ INFO=await gs('apiPayInfo',TOKEN); render(); }catch(e2){}
+  }catch(err){ e.textContent=err.message; e.classList.remove('hidden'); }
+  this.disabled=false; this.textContent='ابعت الإثبات';
+};
+load();
+</script>
+</body>
+</html>
