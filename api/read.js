@@ -103,6 +103,22 @@ function refresh(key, fn, args, plainKey) {
   return p;
 }
 
+// After a session bootstraps, warm the tabs the app is most likely to open next,
+// so switching tabs is a cache hit instead of a cold trip to Apps Script. Only
+// routes the caller may read end up cached: a refused route answers with an error,
+// and error answers are never stored.
+const WARM_ROUTES = ['apiTasks', 'apiClients', 'apiProjects', 'apiInstallments', 'apiPayments', 'apiTeam'];
+
+function warmFor(args) {
+ const token = (args || [])[0];
+ if (!token) return;
+ for (const route of WARM_ROUTES) {
+ const key = keyOf(route, [token], 0);
+ if (cache.has(key)) continue;
+ refresh(key, route, [token]).catch(() => {});
+ }
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -160,6 +176,10 @@ module.exports = async (req, res) => {
     res.status(400).json({ error: 'route not allowed through the read proxy' });
     return;
   }
+
+  // A bootstrap or a dashboard load means someone just opened the app: warm the
+  // next few tabs in the background while this response goes out.
+  if (fn === 'apiBootstrap' || fn === 'apiDashboardAll') warmFor(args);
 
   const key = keyOf(fn, args, bust);
   const hit = cache.get(key);
