@@ -45,13 +45,19 @@ async function fetchUpstream(fn, args) {
   return text;
 }
 
-function refresh(key, fn, args) {
+function refresh(key, fn, args, plainKey) {
   if (inflight.has(key)) return inflight.get(key);
   const p = fetchUpstream(fn, args)
     .then((text) => {
       // Never cache an error answer: an expired session or a thrown route must not
       // be replayed for ten minutes.
-      if (!/^\s*\{\s*"error"/.test(text)) cache.set(key, { t: Date.now(), body: text });
+      if (!/^\s*\{\s*"error"/.test(text)) {
+        const entry = { t: Date.now(), body: text };
+        cache.set(key, entry);
+        // A cache-busting read also refreshes the normal key, so the reads that
+        // follow a save are served from the fresh copy instead of the old one.
+        if (plainKey) cache.set(plainKey, entry);
+      }
       return text;
     })
     .finally(() => { inflight.delete(key); });
@@ -102,6 +108,19 @@ module.exports = async (req, res) => {
     return;
   }
 
+  // A read that carries a bust flag (the app just saved something) must be fresh.
+  // If the plain key is already fresh we can still use it: it was refreshed by the
+  // first bust read that followed the write.
+  const plainKey = keyOf(fn, args, 0);
+  if (bust) {
+    const plain = cache.get(plainKey);
+    if (plain && Date.now() - plain.t < FRESH_MS) {
+      res.setHeader('X-Proxy-Cache', 'hit-after-bust');
+      res.status(200).send(plain.body);
+      return;
+    }
+  }
+
   if (hit && !bust && age < STALE_MS) {
     // Serve what we have and refresh in the background.
     refresh(key, fn, args).catch(() => {});
@@ -111,7 +130,7 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const text = await refresh(key, fn, args);
+    const text = await refresh(key, fn, args, bust ? plainKey : null);
     res.setHeader('X-Proxy-Cache', 'miss');
     res.status(200).send(text);
   } catch (e) {
