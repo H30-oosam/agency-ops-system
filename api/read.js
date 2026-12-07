@@ -237,10 +237,32 @@ function saNum(v) {
 }
 
 async function saTable(token, name) {
-  const headers = SHEET_SCHEMA[name];
-  const range = "'" + name + "'!A1:" + saColLetter(headers.length) + '2000';
-  const values = await saGetValues(token, range);
-  const rows = values.values || [];
+  const t = await saTables(token, [name]);
+  return t[name];
+}
+
+// Reads a tab with whatever headers the sheet actually has. Used for the tabs
+// whose column order is not fixed in SHEET_SCHEMA (الإعدادات, قاعدة البيانات,
+// الأونبوردنج, المالية, الإعلانات). Dates arrive as serial numbers, so a header
+// that names a date is converted the same way table_/fmtDate_ does it.
+// One Sheets round trip for many ranges. The aggregate routes (bootstrap,
+// dashboard) read nine tabs; doing that one request at a time cost more than the
+// Apps Script call it replaced.
+async function saBatchGet(token, ranges, render) {
+  const url =
+    'https://sheets.googleapis.com/v4/spreadsheets/' +
+    SA_SHEET_ID +
+    '/values:batchGet?' +
+    ranges.map(function (r) { return 'ranges=' + encodeURIComponent(r); }).join('&') +
+    '&majorDimension=ROWS' +
+    (render ? '&valueRenderOption=' + render : '');
+  const res = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+  if (!res.ok) throw new Error('sheets batch read failed: ' + res.status);
+  const json = await res.json();
+  return (json.valueRanges || []).map(function (v) { return v.values || []; });
+}
+
+function saRowsFrom(headers, rows) {
   const out = [];
   for (let i = 1; i < rows.length; i++) {
     const r = {};
@@ -258,14 +280,7 @@ async function saTable(token, name) {
   return out;
 }
 
-// Reads a tab with whatever headers the sheet actually has. Used for the tabs
-// whose column order is not fixed in SHEET_SCHEMA (الإعدادات, قاعدة البيانات,
-// الأونبوردنج, المالية, الإعلانات). Dates arrive as serial numbers, so a header
-// that names a date is converted the same way table_/fmtDate_ does it.
-async function saRaw(token, name) {
-  const range = "'" + name + "'!A1:ZZ2000";
-  const values = await saGetValues(token, range, 'UNFORMATTED_VALUE');
-  const rows = values.values || [];
+function saRawFrom(rows) {
   if (!rows.length) return { headers: [], rows: [] };
   const headers = (rows[0] || []).map(function (h) { return String(h === null || h === undefined ? '' : h).trim(); });
   const out = [];
@@ -287,19 +302,21 @@ async function saRaw(token, name) {
   return { headers: headers, rows: out };
 }
 
-function saSettings(rows) {
-  const m = {};
-  rows.forEach(function (r) { m[String(r['المفتاح'])] = r['القيمة']; });
-  return m;
+async function saTables(token, names) {
+  const ranges = names.map(function (n) {
+    return "'" + n + "'!A1:" + saColLetter(SHEET_SCHEMA[n].length) + '2000';
+  });
+  const res = await saBatchGet(token, ranges);
+  const out = {};
+  names.forEach(function (n, i) { out[n] = saRowsFrom(SHEET_SCHEMA[n], res[i] || []); });
+  return out;
 }
 
-function saLists(rows) {
+async function saRawTables(token, names) {
+  const ranges = names.map(function (n) { return "'" + n + "'!A1:ZZ2000"; });
+  const res = await saBatchGet(token, ranges, 'UNFORMATTED_VALUE');
   const out = {};
-  rows.forEach(function (r) {
-    const k = String(r['القائمة']);
-    if (!out[k]) out[k] = [];
-    out[k].push(String(r['القيمة']));
-  });
+  names.forEach(function (n, i) { out[n] = saRawFrom(res[i] || []); });
   return out;
 }
 
@@ -316,27 +333,66 @@ function saReadiness(obj) {
   return Math.round(done * 100 / ONB_STEPS.length);
 }
 
-async function saBootstrap(token, sess) {
-  const settingsRows = (await saRaw(token, 'الإعدادات')).rows;
-  const listRows = (await saRaw(token, 'قاعدة البيانات')).rows;
-  const clients = await saTable(token, 'العملاء');
-  const contracts = await saTable(token, 'العقود');
-  const team = await saTable(token, 'الفريق');
-  const s = saSettings(settingsRows);
-  return {
-    user: { name: sess.name, role: sess.role },
-    company: s.companyName || '',
-    settings: s,
-    lists: saLists(listRows),
-    counts: { clients: clients.length, contracts: contracts.length, team: team.length },
-  };
+function saSettingsMap(rows) {
+  const m = {};
+  rows.forEach(function (r) { m[String(r['المفتاح'])] = r['القيمة']; });
+  return m;
 }
 
-async function saDashboardData(token) {
-  const contracts = await saTable(token, 'العقود');
-  const clients = await saTable(token, 'العملاء');
-  const team = await saTable(token, 'الفريق');
-  const s = saSettings((await saRaw(token, 'الإعدادات')).rows);
+function saListsMap(rows) {
+  const out = {};
+  rows.forEach(function (r) {
+    const k = String(r['القائمة']);
+    if (!out[k]) out[k] = [];
+    out[k].push(String(r['القيمة']));
+  });
+  return out;
+}
+
+function saTaskRows(rows) {
+  const today = saToday();
+  return rows.map(function (r) {
+    const due = saParseYmd(r['تاريخ التسليم']);
+    const status = String(r['الحالة']);
+    const closed = status === 'مكتمل' || status === 'تم';
+    let late = false;
+    let daysLeft = null;
+    if (due) {
+      daysLeft = Math.round((due.getTime() - today.getTime()) / 86400000);
+      late = !closed && daysLeft < 0;
+    }
+    return {
+      code: String(r['الكود']), task: String(r['المهمة']), projectCode: String(r['كود المشروع']),
+      client: String(r['اسم العميل']), dept: String(r['القسم']), owner: String(r['المسؤول']),
+      start: String(r['تاريخ البدء'] || ''), due: String(r['تاريخ التسليم'] || ''),
+      status: status, priority: String(r['الأولوية']), notes: String(r['ملاحظات']),
+      late: late, daysLeft: daysLeft,
+    };
+  });
+}
+
+function saProjectRows(rows, taskRows) {
+  return rows.map(function (r) {
+    const code = String(r['الكود']);
+    const mine = taskRows.filter(function (t) { return String(t.projectCode) === code; });
+    const done = mine.filter(function (t) { return t.status === 'مكتمل' || t.status === 'تم'; }).length;
+    const stored = saNum(r['نسبة الإنجاز']);
+    return {
+      code: code, name: String(r['اسم المشروع']), clientCode: String(r['كود العميل']),
+      client: String(r['اسم العميل']), manager: String(r['مدير المشروع']),
+      start: String(r['تاريخ البداية'] || ''), end: String(r['تاريخ النهاية'] || ''),
+      progress: mine.length ? Math.round(done * 100 / mine.length) : stored, storedProgress: stored,
+      tasksTotal: mine.length, tasksDone: done,
+      status: String(r['الحالة']), notes: String(r['ملاحظات']),
+    };
+  });
+}
+
+function saDashboardFrom(tables, settingsRows) {
+  const contracts = tables['العقود'];
+  const clients = tables['العملاء'];
+  const team = tables['الفريق'];
+  const s = saSettingsMap(settingsRows);
   let total = 0, paid = 0, activeContracts = 0;
   contracts.forEach(function (c) {
     if (String(c['حالة العقد']) === 'ملغي') return;
@@ -380,47 +436,54 @@ async function saDashboardData(token) {
   };
 }
 
-async function saListRows(token, tab) {
-  const keyField = tab === 'المالية' ? 'رقم الحركة' : 'الكود';
-  const data = await saRaw(token, tab);
+function saListRowsFrom(tab, keyField, raw) {
   return {
-    tab: tab, headers: data.headers,
-    rows: data.rows.map(function (r) {
+    tab: tab, headers: raw.headers,
+    rows: raw.rows.map(function (r) {
       const o = {};
-      data.headers.forEach(function (h) { if (h) o[h] = r[h]; });
+      raw.headers.forEach(function (h) { if (h) o[h] = r[h]; });
       o._key = String(r[keyField] || '');
       return o;
     }),
   };
 }
 
-async function saWorkSummary(token) {
-  const tasks = await saTasks(token);
-  const projects = await saProjects(token);
-  const onb = (await saRaw(token, 'الأونبوردنج')).rows;
-  const open = tasks.filter(function (t) { return t.status !== 'مكتمل' && t.status !== 'تم'; });
+async function saBootstrap(token, sess) {
+  const t = await saTables(token, ['العملاء', 'العقود', 'الفريق']);
+  const r = await saRawTables(token, ['الإعدادات', 'قاعدة البيانات']);
+  const s = saSettingsMap(r['الإعدادات'].rows);
   return {
+    user: { name: sess.name, role: sess.role },
+    company: s.companyName || '',
+    settings: s,
+    lists: saListsMap(r['قاعدة البيانات'].rows),
+    counts: { clients: t['العملاء'].length, contracts: t['العقود'].length, team: t['الفريق'].length },
+  };
+}
+
+async function saDashboardAll(token) {
+  const t = await saTables(token, ['العقود', 'العملاء', 'الفريق', 'المهام', 'المشاريع']);
+  const r = await saRawTables(token, ['الإعدادات', 'الأونبوردنج', 'المالية', 'الإعلانات']);
+  const out = {};
+  out.dashboard = saDashboardFrom(t, r['الإعدادات'].rows);
+  const tasks = saTaskRows(t['المهام']);
+  const projects = saProjectRows(t['المشاريع'], tasks);
+  out.tasks = tasks;
+  out.projects = projects;
+  const open = tasks.filter(function (x) { return x.status !== 'مكتمل' && x.status !== 'تم'; });
+  const onb = r['الأونبوردنج'].rows;
+  out.work = {
     tasksTotal: tasks.length, tasksOpen: open.length,
-    tasksLate: tasks.filter(function (t) { return t.late; }).length,
+    tasksLate: tasks.filter(function (x) { return x.late; }).length,
     projectsTotal: projects.length,
     projectsActive: projects.filter(function (p) { return p.status === 'جاري' || p.status === 'نشط'; }).length,
     onboardingTotal: onb.length,
     onboardingPending: onb.filter(function (o) { return saReadiness(o) < 100; }).length,
   };
-}
-
-async function saDashboardAll(token) {
-  const out = {};
-  out.dashboard = await saDashboardData(token);
-  try { out.work = await saWorkSummary(token); } catch (e) { out.work = null; }
-  try { out.tasks = await saTasks(token); } catch (e) { out.tasks = []; }
-  try { out.projects = await saProjects(token); } catch (e) { out.projects = []; }
-  try { out.finance = await saListRows(token, 'المالية'); } catch (e) { out.finance = null; }
-  try { out.ads = await saListRows(token, 'الإعلانات'); } catch (e) { out.ads = null; }
+  out.finance = saListRowsFrom('المالية', 'رقم الحركة', r['المالية']);
+  out.ads = saListRowsFrom('الإعلانات', 'الكود', r['الإعلانات']);
   return out;
 }
-
-
 
 function saToday() {
   const cairo = new Date(Date.now() + 2 * 3600 * 1000);
