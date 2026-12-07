@@ -744,7 +744,8 @@ module.exports = async (req, res) => {
       try {
         // A busted read still re-checks the session, but reuses a check younger than
       // 30s: a save should not pay for a token mint plus a Sheets round trip.
-      await saSession(token, String(body.bust || '') !== '' ? 30 * 1000 : SA_TTL_MS);
+      let sess = null;
+      sess = await saSession(token, String(body.bust || '') !== '' ? 30 * 1000 : SA_TTL_MS);
       } catch (e) {
         res.status(200).json({ error: 'انتهت الجلسة، سجّل الدخول تاني' });
         return;
@@ -755,13 +756,13 @@ module.exports = async (req, res) => {
         const age = saCacheAge(cKey);
         res.setHeader('X-Sheets-Cache', age > SA_FRESH_MS ? 'stale' : 'hit');
         if (age > SA_FRESH_MS) {
-          saRoute(fn).then(function (fresh) { saCacheSet(cKey, JSON.stringify(fresh)); }).catch(function () {});
+          saRoute(fn, sess).then(function (fresh) { saCacheSet(cKey, JSON.stringify(fresh)); }).catch(function () {});
         }
         res.status(200).send(cached);
         return;
       }
       try {
-        const out = await saRoute(fn);
+        const out = await saRoute(fn, sess);
         const text = JSON.stringify(out);
         saCacheSet(cKey, text);
         res.setHeader('X-Sheets-Cache', 'miss');
