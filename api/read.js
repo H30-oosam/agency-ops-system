@@ -309,7 +309,7 @@ async function saClients(token) {
   });
 }
 
-const SHEETS_ROUTES = new Set([]);
+const SHEETS_ROUTES = new Set(['apiClients']);
 
 async function saRoute(fn) {
   const saTok = await saAccessToken();
