@@ -444,7 +444,7 @@ async function saSession(token, maxAgeMs) {
   throw new Error('expired');
 }
 
-const SHEETS_ROUTES = new Set(['apiClients', 'apiPayments', 'apiTasks', 'apiProjects', 'apiInstallments']);
+const SHEETS_ROUTES = new Set(['apiClients', 'apiPayments', 'apiTasks', 'apiProjects', 'apiInstallments', 'apiTeam']);
 
 async function saRoute(fn) {
   const saTok = await saAccessToken();
