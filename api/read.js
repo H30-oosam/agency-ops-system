@@ -334,8 +334,15 @@ function saCacheSet(key, body) {
 
 // Session check for the Sheets path. Mirrors session_() in code!A1: the token must
 // exist in «الجلسات», carry status 'نشطة', and not be past its expiry.
-async function saSession(token) {
+const saSessCache = new Map();
+
+async function saSession(token, noCache) {
   if (!token) throw new Error('expired');
+  const sKey = String(token).slice(-8);
+  if (!noCache) {
+    const hit = saSessCache.get(sKey);
+    if (hit && Date.now() - hit.t < SA_TTL_MS) return hit.body;
+  }
   const headers = ['التوكن', 'معرف المستخدم', 'الاسم', 'الصلاحية', 'تاريخ الإنشاء', 'ينتهي', 'الحالة'];
   const values = await saGetValues(await saAccessToken(), "'الجلسات'!A1:G1000");
   const rows = values.values || [];
@@ -349,7 +356,10 @@ async function saSession(token) {
     if (typeof exp === 'number') expMs = Math.round((exp - 25569) * 86400 * 1000);
     else if (exp) expMs = new Date(String(exp)).getTime();
     if (!isNaN(expMs) && expMs < now) throw new Error('expired');
-    return { role: String(row[3] || '') };
+    const out = { role: String(row[3] || '') };
+    if (saSessCache.size > 200) saSessCache.clear();
+    saSessCache.set(sKey, { t: Date.now(), body: out });
+    return out;
   }
   throw new Error('expired');
 }
@@ -412,7 +422,7 @@ module.exports = async (req, res) => {
     if (SHEETS_ROUTES.has(fn)) {
       const token = Array.isArray(body.args) ? body.args[0] : '';
       try {
-        await saSession(token);
+        await saSession(token, String(body.bust || '') !== '');
       } catch (e) {
         res.status(200).json({ error: 'انتهت الجلسة، سجّل الدخول تاني' });
         return;
