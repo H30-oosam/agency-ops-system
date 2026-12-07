@@ -192,6 +192,139 @@ async function saGetValues(token, range) {
   return res.json();
 }
 
+
+// --- Sheets-backed shapers ---------------------------------------------------
+// Mirrors of table_/apiTasks/apiClients from code!A1 so the two paths can be
+// diffed. `compare` mode returns a verdict only, never the data itself.
+const SHEET_SCHEMA = {
+  'المهام': ['الكود', 'المهمة', 'كود المشروع', 'اسم العميل', 'القسم', 'المسؤول', 'تاريخ البدء', 'تاريخ التسليم', 'الحالة', 'الأولوية', 'ملاحظات'],
+  'العملاء': ['الكود', 'البراند', 'جهة الاتصال', 'الموبايل', 'البريد', 'القطاع', 'الخدمات', 'مصدر العميل', 'الحالة', 'المسؤول', 'القيمة الشهرية', 'أول تواصل', 'ملاحظات'],
+  'العقود': ['رقم العقد', 'كود العميل', 'اسم العميل', 'نوع الخدمة', 'تاريخ البداية', 'تاريخ النهاية', 'قيمة العقد', 'المدفوع', 'حالة الدفع', 'حالة العقد', 'رابط العقد', 'المسؤول'],
+};
+const DATE_COLS = new Set([
+  'تاريخ البدء', 'تاريخ التسليم', 'أول تواصل', 'تاريخ البداية', 'تاريخ النهاية', 'تاريخ الدفع',
+  'تاريخ القسط', 'تاريخ التأكيد', 'تاريخ الإنشاء', 'تاريخ الإغلاق', 'تاريخ الإبلاغ',
+  'تاريخ النشر', 'ينتهي', 'من', 'إلى', 'التاريخ', 'الشهر',
+]);
+
+function saColLetter(n) {
+  let out = '';
+  while (n > 0) {
+    const r = (n - 1) % 26;
+    out = String.fromCharCode(65 + r) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}
+
+function saSerialToYmd(n) {
+  const ms = Math.round((n - 25569) * 86400 * 1000);
+  const d = new Date(ms);
+  const pad = function (x) { return ('0' + x).slice(-2); };
+  return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+}
+
+function saNum(v) {
+  if (v === null || v === undefined || v === '') return 0;
+  if (typeof v === 'number') return v;
+  const n = parseFloat(String(v).replace(/[^\d.\-]/g, ''));
+  return isNaN(n) ? 0 : n;
+}
+
+async function saTable(token, name) {
+  const headers = SHEET_SCHEMA[name];
+  const range = "'" + name + "'!A1:" + saColLetter(headers.length) + '2000';
+  const values = await saGetValues(token, range);
+  const rows = values.values || [];
+  const out = [];
+  for (let i = 1; i < rows.length; i++) {
+    const r = {};
+    let empty = true;
+    for (let j = 0; j < headers.length; j++) {
+      let v = rows[i][j];
+      if (v === undefined || v === null) v = '';
+      if (typeof v === 'number' && DATE_COLS.has(headers[j])) v = saSerialToYmd(v);
+      if (typeof v === 'string') v = v.trim();
+      r[headers[j]] = v;
+      if (v !== '' && v !== null) empty = false;
+    }
+    if (!empty) out.push(r);
+  }
+  return out;
+}
+
+function saToday() {
+  const cairo = new Date(Date.now() + 2 * 3600 * 1000);
+  return new Date(Date.UTC(cairo.getUTCFullYear(), cairo.getUTCMonth(), cairo.getUTCDate()));
+}
+
+function saParseYmd(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const s = String(v).trim();
+  const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return new Date(Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10)));
+  const d = new Date(s);
+  if (isNaN(d.getTime())) return null;
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+}
+
+async function saTasks(token) {
+  const today = saToday();
+  const rows = await saTable(token, 'المهام');
+  return rows.map(function (r) {
+    const due = saParseYmd(r['تاريخ التسليم']);
+    const status = String(r['الحالة']);
+    const closed = status === 'مكتمل' || status === 'تم';
+    let late = false;
+    let daysLeft = null;
+    if (due) {
+      daysLeft = Math.round((due.getTime() - today.getTime()) / 86400000);
+      late = !closed && daysLeft < 0;
+    }
+    return {
+      code: String(r['الكود']), task: String(r['المهمة']), projectCode: String(r['كود المشروع']),
+      client: String(r['اسم العميل']), dept: String(r['القسم']), owner: String(r['المسؤول']),
+      start: String(r['تاريخ البدء'] || ''), due: String(r['تاريخ التسليم'] || ''),
+      status: status, priority: String(r['الأولوية']), notes: String(r['ملاحظات']),
+      late: late, daysLeft: daysLeft,
+    };
+  });
+}
+
+async function saClients(token) {
+  const clients = await saTable(token, 'العملاء');
+  const contracts = await saTable(token, 'العقود');
+  return clients.map(function (r) {
+    const code = String(r['الكود']);
+    const ct = contracts.filter(function (c) { return String(c['كود العميل']) === code; });
+    return {
+      code: code, brand: String(r['البراند']), contact: String(r['جهة الاتصال']),
+      phone: String(r['الموبايل']), email: String(r['البريد']), sector: String(r['القطاع']),
+      services: String(r['الخدمات']), source: String(r['مصدر العميل']), status: String(r['الحالة']),
+      owner: String(r['المسؤول']), monthly: saNum(r['القيمة الشهرية']),
+      first: String(r['أول تواصل'] || ''), notes: String(r['ملاحظات']),
+      contractCount: ct.length,
+      contractTotal: ct.reduce(function (a, c) { return a + saNum(c['قيمة العقد']); }, 0),
+    };
+  });
+}
+
+const SHEETS_ROUTES = new Set([]);
+
+async function saRoute(fn) {
+  const saTok = await saAccessToken();
+  if (fn === 'apiTasks') return saTasks(saTok);
+  if (fn === 'apiClients') return saClients(saTok);
+  throw new Error('no sheets route');
+}
+
+function firstDiff(a, b) {
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) if (a[i] !== b[i]) return { at: i, mine: a.slice(i, i + 40), theirs: b.slice(i, i + 40) };
+  if (a.length !== b.length) return { at: n, mine: a.slice(n, n + 40), theirs: b.slice(n, n + 40) };
+  return null;
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -217,6 +350,30 @@ module.exports = async (req, res) => {
   }
 
   const fn = String(body.fn || '');
+
+  if (fn === 'apiTasks' || fn === 'apiClients') {
+    if (String(body.compare || '') === '1') {
+      try {
+        const mine = JSON.stringify(await saRoute(fn));
+        const upstream = await fetchUpstream(fn, args);
+        const theirs = JSON.stringify(JSON.parse(upstream));
+        const diff = firstDiff(mine, theirs);
+        res.status(200).json({ equal: diff === null, mine_len: mine.length, theirs_len: theirs.length, diff: diff });
+      } catch (e) {
+        res.status(500).json({ equal: false, error: String(e && e.message ? e.message : e) });
+      }
+      return;
+    }
+    if (SHEETS_ROUTES.has(fn)) {
+      try {
+        const out = await saRoute(fn);
+        res.status(200).json(out);
+        return;
+      } catch (e) {
+        // fall through to Apps Script so a Sheets problem never empties a tab
+      }
+    }
+  }
 
   if (fn === 'sheetsPing') {
     const started = Date.now();
