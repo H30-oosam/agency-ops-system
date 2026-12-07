@@ -119,6 +119,79 @@ function warmFor(args) {
  }
 }
 
+
+// ---------------------------------------------------------------------------
+// Direct Sheets read path (service account).
+// The credential lives only in the Vercel env var GOOGLE_SERVICE_ACCOUNT_JSON.
+// It is never logged, echoed or returned to a caller.
+// `sheetsPing` only proves the credential and measures the round trip; it returns
+// counts, never cell contents. Route-by-route parity with the Apps Script shapes
+// is the next step, and until that lands every real read still goes upstream.
+// ---------------------------------------------------------------------------
+const SA_SHEET_ID = '11ApHDrYkv0u2qQmLQVDMZqGZUQfl5XS9nNrjdYIbYYU';
+const SA_SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
+let saTokenCache = null;
+
+function saB64url(input) {
+  return Buffer.from(input)
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+async function saAccessToken() {
+  const now = Math.floor(Date.now() / 1000);
+  if (saTokenCache && saTokenCache.exp - 60 > now) return saTokenCache.token;
+  const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+  if (!raw) throw new Error('missing credential');
+  const sa = JSON.parse(raw);
+  const header = saB64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const claims = saB64url(
+    JSON.stringify({
+      iss: sa.client_email,
+      scope: SA_SCOPE,
+      aud: 'https://oauth2.googleapis.com/token',
+      iat: now,
+      exp: now + 3600,
+    })
+  );
+  const signingInput = header + '.' + claims;
+  const signer = crypto.createSign('RSA-SHA256');
+  signer.update(signingInput);
+  const signature = signer
+    .sign(sa.private_key)
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body:
+      'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=' +
+      signingInput +
+      '.' +
+      signature,
+  });
+  const json = await res.json();
+  if (!json.access_token) throw new Error('token exchange failed: ' + String(json && json.error));
+  saTokenCache = { token: json.access_token, exp: now + (json.expires_in || 3600) };
+  return saTokenCache.token;
+}
+
+async function saGetValues(token, range) {
+  const url =
+    'https://sheets.googleapis.com/v4/spreadsheets/' +
+    SA_SHEET_ID +
+    '/values/' +
+    encodeURIComponent(range) +
+    '?majorDimension=ROWS';
+  const res = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+  if (!res.ok) throw new Error('sheets read failed: ' + res.status);
+  return res.json();
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -144,6 +217,35 @@ module.exports = async (req, res) => {
   }
 
   const fn = String(body.fn || '');
+
+  if (fn === 'sheetsPing') {
+    const started = Date.now();
+    try {
+      const tokenStart = Date.now();
+      const token = await saAccessToken();
+      const tokenMs = Date.now() - tokenStart;
+      const sheetStart = Date.now();
+      const tabs = [];
+      for (const title of ['العملاء', 'المدفوعات', 'الأقساط']) {
+        const values = await saGetValues(token, "'" + title + "'!A1:B2");
+        tabs.push({ title: title, rows: (values.values || []).length });
+      }
+      res.status(200).json({
+        ok: true,
+        token_ms: tokenMs,
+        sheet_ms: Date.now() - sheetStart,
+        total_ms: Date.now() - started,
+        tabs: tabs,
+      });
+    } catch (e) {
+      res.status(500).json({
+        ok: false,
+        total_ms: Date.now() - started,
+        error: String(e && e.message ? e.message : e),
+      });
+    }
+    return;
+  }
   const args = Array.isArray(body.args) ? body.args : [];
   const bust = Number(body.bust || 0);
 
