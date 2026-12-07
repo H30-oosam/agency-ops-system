@@ -464,12 +464,12 @@ async function saBootstrap(token, sess) {
 async function saDashboardAll(token) {
   const t = await saTables(token, ['العقود', 'العملاء', 'الفريق', 'المهام', 'المشاريع']);
   const r = await saRawTables(token, ['الإعدادات', 'الأونبوردنج', 'المالية', 'الإعلانات']);
+  // Key order matters: this object is diffed against the Apps Script answer, so
+  // it is written in exactly the order apiDashboardAll builds it.
   const out = {};
   out.dashboard = saDashboardFrom(t, r['الإعدادات'].rows);
   const tasks = saTaskRows(t['المهام']);
   const projects = saProjectRows(t['المشاريع'], tasks);
-  out.tasks = tasks;
-  out.projects = projects;
   const open = tasks.filter(function (x) { return x.status !== 'مكتمل' && x.status !== 'تم'; });
   const onb = r['الأونبوردنج'].rows;
   out.work = {
@@ -480,6 +480,8 @@ async function saDashboardAll(token) {
     onboardingTotal: onb.length,
     onboardingPending: onb.filter(function (o) { return saReadiness(o) < 100; }).length,
   };
+  out.tasks = tasks;
+  out.projects = projects;
   out.finance = saListRowsFrom('المالية', 'رقم الحركة', r['المالية']);
   out.ads = saListRowsFrom('الإعلانات', 'الكود', r['الإعلانات']);
   return out;
@@ -672,7 +674,7 @@ async function saSession(token, maxAgeMs) {
   throw new Error('expired');
 }
 
-const SHEETS_ROUTES = new Set(['apiClients', 'apiPayments', 'apiTasks', 'apiProjects', 'apiInstallments', 'apiTeam', 'apiDashboardAll']);
+const SHEETS_ROUTES = new Set(['apiClients', 'apiPayments', 'apiTasks', 'apiProjects', 'apiInstallments', 'apiTeam', 'apiDashboardAll', 'apiBootstrap']);
 
 async function saRoute(fn, sess) {
   const saTok = await saAccessToken();
