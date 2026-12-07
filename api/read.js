@@ -309,6 +309,29 @@ async function saClients(token) {
   });
 }
 
+
+// Session check for the Sheets path. Mirrors session_() in code!A1: the token must
+// exist in «الجلسات», carry status 'نشطة', and not be past its expiry.
+async function saSession(token) {
+  if (!token) throw new Error('expired');
+  const headers = ['التوكن', 'معرف المستخدم', 'الاسم', 'الصلاحية', 'تاريخ الإنشاء', 'ينتهي', 'الحالة'];
+  const values = await saGetValues(await saAccessToken(), "'الجلسات'!A1:G1000");
+  const rows = values.values || [];
+  const now = Date.now();
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i] || [];
+    if (String(row[0] || '') !== String(token)) continue;
+    if (String(row[6] || '') !== 'نشطة') throw new Error('expired');
+    const exp = row[5];
+    let expMs = NaN;
+    if (typeof exp === 'number') expMs = Math.round((exp - 25569) * 86400 * 1000);
+    else if (exp) expMs = new Date(String(exp)).getTime();
+    if (!isNaN(expMs) && expMs < now) throw new Error('expired');
+    return { role: String(row[3] || '') };
+  }
+  throw new Error('expired');
+}
+
 const SHEETS_ROUTES = new Set(['apiClients']);
 
 async function saRoute(fn) {
@@ -365,6 +388,13 @@ module.exports = async (req, res) => {
       return;
     }
     if (SHEETS_ROUTES.has(fn)) {
+      const token = Array.isArray(body.args) ? body.args[0] : '';
+      try {
+        await saSession(token);
+      } catch (e) {
+        res.status(200).json({ error: 'انتهت الجلسة، سجّل الدخول تاني' });
+        return;
+      }
       try {
         const out = await saRoute(fn);
         res.status(200).json(out);
