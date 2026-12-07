@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+<script>if(/\.github\.io$/i.test(location.hostname)){location.replace("https://rehab-company.vercel.app"+location.pathname.replace(/^\/agency-ops-system/,"")+location.search+location.hash);}</script>
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#00382d">
@@ -103,7 +105,7 @@ function money(n){return nf(n)+' '+((INFO&&INFO.currency)||'ج.م');}
 function badge(s){s=String(s||'');var c='';if(s.indexOf('مدفوع بالكامل')>=0||s==='مؤكد')c='done';else if(s.indexOf('جزئي')>=0||s.indexOf('بانتظار')>=0)c='open';else if(s.indexOf('مرفوض')>=0)c='bad';return '<span class="badge '+c+'">'+esc(s||'—')+'</span>';}
 function toast(m,e){var t=document.createElement('div');t.className='toast'+(e?' err':'');t.textContent=m;document.body.appendChild(t);setTimeout(function(){t.remove();},3000);}
 async function gs(fn){var args=[].slice.call(arguments,1);var res;try{res=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args})});}catch(e){throw new Error('تعذر الاتصال، اتأكد من الإنترنت');}if(!res.ok)throw new Error('خطأ في الخادم ('+res.status+')');return await res.json();}
-var PROXY_URL='https://agency-ops-system.vercel.app/api/read';
+var PROXY_URL=location.protocol==='file:'?'https://rehab-company.vercel.app/api/read':'/api/read';
 async function rds(fn){var args=[].slice.call(arguments,1);try{var res=await fetch(PROXY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fn:fn,args:args})});if(!res.ok)throw new Error('proxy');return await res.json();}catch(e){return await gs.apply(null,[fn].concat(args));}}
 
 var proofData='';
