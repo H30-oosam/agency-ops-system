@@ -328,11 +328,18 @@ async function saPayments(token) {
 // new `bust` value after a save.
 const saCache = new Map();
 const SA_TTL_MS = 60 * 1000;
+const SA_FRESH_MS = 10 * 60 * 1000;
+const SA_STALE_MS = 40 * 60 * 1000;
+
+function saCacheAge(key) {
+  const hit = saCache.get(key);
+  return hit ? Date.now() - hit.t : -1;
+}
 
 function saCacheGet(key) {
   const hit = saCache.get(key);
   if (!hit) return null;
-  if (Date.now() - hit.t > SA_TTL_MS) {
+  if (Date.now() - hit.t > SA_STALE_MS) {
     saCache.delete(key);
     return null;
   }
@@ -428,7 +435,7 @@ module.exports = async (req, res) => {
 
   const fn = String(body.fn || '');
 
-  if (fn === 'apiTasks' || fn === 'apiClients') {
+  if (fn === 'apiTasks' || fn === 'apiClients' || fn === 'apiPayments') {
     if (String(body.compare || '') === '1') {
       try {
         const mine = JSON.stringify(await saRoute(fn));
@@ -452,7 +459,11 @@ module.exports = async (req, res) => {
       const cKey = fn + '|' + String(token).slice(-8) + '|' + String(body.bust || 0);
       const cached = saCacheGet(cKey);
       if (cached) {
-        res.setHeader('X-Sheets-Cache', 'hit');
+        const age = saCacheAge(cKey);
+        res.setHeader('X-Sheets-Cache', age > SA_FRESH_MS ? 'stale' : 'hit');
+        if (age > SA_FRESH_MS) {
+          saRoute(fn).then(function (fresh) { saCacheSet(cKey, JSON.stringify(fresh)); }).catch(function () {});
+        }
         res.status(200).send(cached);
         return;
       }
