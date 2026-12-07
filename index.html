@@ -1750,7 +1750,10 @@ async function renderGeneric(k){
   var cols=(data.headers||[]).filter(function(h){ return h && h!==def.key; });
 
   var h='<div class="sec-title"><h2>'+esc(def.title)+'</h2><div class="tools">';
-  if(k==='leads') h+='<button class="btn small ghost" id="csvBtn">تصدير CSV</button>';
+  if(k==='leads'){
+    if(canPay()) h+='<button class="btn small" id="leadUp">رفع ملف عملاء</button>';
+    h+='<button class="btn small ghost" id="csvBtn">تصدير CSV</button>';
+  }
   h+='<button class="btn small" id="addRow">+ سجل جديد</button></div></div>';
 
   /* KPIs */
@@ -1826,6 +1829,7 @@ async function renderGeneric(k){
     el.onclick=function(ev){ ev.stopPropagation(); var key=el.getAttribute('data-edit'); genericForm(k, rows.filter(function(x){return String(x._key)===String(key);})[0], cols, rows); };
   });
   if(k==='leads' && $('csvBtn')) $('csvBtn').onclick=function(){ exportCsv(def, cols, rows); };
+  if(k==='leads' && $('leadUp')) $('leadUp').onclick=function(){ leadUpload(rows); };
 }
 
 function genericForm(k, rec, cols, rows){
@@ -1880,6 +1884,290 @@ function renderFiles(){ return renderGeneric('files'); }
 function renderSop(){ return renderGeneric('sop'); }
 function renderLeads(){ return renderGeneric('leads'); }
 function renderArticles(){ return renderGeneric('articles'); }
+
+/* ============ رفع ملف عملاء (الليدز) ============ */
+/* قراءة Excel بتحميل مكتبة SheetJS من CDN وقت الحاجة بس (مش في كل فتحة للسيستم) */
+/* ستايل خاص بنافذة الرفع: الأزرار تفضل ظاهرة تحت + الزرار المعطّل يبان إنه معطّل */
+(function(){
+  if(document.getElementById('leadUpCss')) return;
+  var st=document.createElement('style'); st.id='leadUpCss';
+  st.textContent='#luActions{position:sticky;bottom:0;background:#fff;padding:10px 0 4px;margin-top:14px;box-shadow:0 -10px 14px -10px rgba(15,23,42,.25)}'
+    +'#luGo:disabled{opacity:.5;cursor:not-allowed}';
+  document.head.appendChild(st);
+})();
+
+var LEAD_XLSX_URL='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+var _leadXlsx=null;
+function leadLoadXlsx(){
+  if(window.XLSX) return Promise.resolve(window.XLSX);
+  if(_leadXlsx) return _leadXlsx;
+  _leadXlsx=new Promise(function(res,rej){
+    var s=document.createElement('script');
+    s.src=LEAD_XLSX_URL; s.async=true;
+    s.onload=function(){ if(window.XLSX) res(window.XLSX); else { _leadXlsx=null; rej(new Error('مكتبة Excel ما اتحملتش')); } };
+    s.onerror=function(){ _leadXlsx=null; rej(new Error('مكتبة قراءة Excel ما اتحملتش. حوّل الملف CSV وجرب تاني.')); };
+    document.head.appendChild(s);
+  });
+  return _leadXlsx;
+}
+
+function leadNormHead(s){
+  return String(s==null?'':s).toLowerCase()
+    .replace(/[\u064B-\u0652]/g,'')
+    .replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه')
+    .replace(/[\s_\-.:()\/]+/g,'');
+}
+
+var LEAD_FIELDS=[
+  {k:'الاسم',    l:'الاسم',   req:1, alias:['الاسم','اسم','اسمالعميل','العميل','name','fullname','client','customer','lead','leadname']},
+  {k:'الموبايل', l:'الموبايل',req:1, alias:['الموبايل','موبايل','رقمالموبايل','تليفون','هاتف','رقمالهاتف','رقم','phone','mobile','mobileno','mobilenumber','tel','telephone','whatsapp']},
+  {k:'الحالة',   l:'الحالة',           alias:['الحاله','حاله','status','state','stage']},
+  {k:'المصدر',   l:'المصدر',           alias:['المصدر','مصدر','source','channel','campaign','قناه','حمله']},
+  {k:'مهتم بـ',  l:'مهتم بـ',          alias:['مهتمب','مهتم','interest','interested','service','الخدمه','خدمه','product','المنتج']},
+  {k:'المسؤول',  l:'المسؤول',          alias:['المسؤول','مسؤول','owner','assignedto','assigned','sales','مندوب','موظف','rep']},
+  {k:'التاريخ',  l:'التاريخ',          alias:['التاريخ','تاريخ','date','createdat','created','day']},
+  {k:'ملاحظات',  l:'ملاحظات',          alias:['ملاحظات','ملاحظه','notes','note','comment','comments','remarks','desc','description','تفاصيل']}
+];
+
+function leadGuessMap(headers){
+  var nh=headers.map(leadNormHead), used={}, map={};
+  LEAD_FIELDS.forEach(function(f){
+    var hit=-1, a, i, al;
+    for(a=0;a<f.alias.length && hit<0;a++){
+      al=leadNormHead(f.alias[a]);
+      for(i=0;i<nh.length;i++){ if(!used[i] && nh[i]===al){ hit=i; break; } }
+    }
+    if(hit<0){
+      for(a=0;a<f.alias.length && hit<0;a++){
+        al=leadNormHead(f.alias[a]);
+        if(al.length<3) continue;
+        for(i=0;i<nh.length;i++){
+          if(used[i] || !nh[i]) continue;
+          if(nh[i].indexOf(al)>=0 || al.indexOf(nh[i])>=0){ hit=i; break; }
+        }
+      }
+    }
+    if(hit>=0){ map[f.k]=hit; used[hit]=1; }
+  });
+  return map;
+}
+
+function leadParseCsv(text){
+  text=String(text).replace(/^\uFEFF/,'');
+  var head=(text.split(/\r?\n/)[0]||'');
+  var delim=',';
+  if(head.split(';').length>head.split(',').length) delim=';';
+  else if(head.split('\t').length>head.split(',').length) delim='\t';
+  var rows=[], row=[], cell='', q=false, c;
+  for(var i=0;i<text.length;i++){
+    c=text.charAt(i);
+    if(q){
+      if(c==='"'){ if(text.charAt(i+1)==='"'){ cell+='"'; i++; } else q=false; }
+      else cell+=c;
+    } else if(c==='"'){ q=true; }
+    else if(c===delim){ row.push(cell); cell=''; }
+    else if(c==='\n'){ row.push(cell); rows.push(row); row=[]; cell=''; }
+    else if(c==='\r'){ }
+    else cell+=c;
+  }
+  if(cell.length || row.length){ row.push(cell); rows.push(row); }
+  return rows.filter(function(r){ return r.some(function(x){ return String(x).trim()!==''; }); });
+}
+
+function leadPhone(v){
+  var d=String(v==null?'':v).replace(/[^\d]/g,'');
+  if(d.indexOf('00')===0) d=d.slice(2);
+  if(d.length>10 && d.indexOf('20')===0) d=d.slice(2);
+  if(d.length>9 && d.charAt(0)==='0') d=d.slice(1);
+  return d;
+}
+
+function leadPlan(st){
+  var existing={};
+  (st.existing||[]).forEach(function(r){ var p=leadPhone(r['الموبايل']); if(p) existing[p]=1; });
+  var seen={}, imp=[], skip=[];
+  st.rows.forEach(function(r,idx){
+    var mi=st.map['الاسم'], mp=st.map['الموبايل'];
+    var name=mi===undefined?'':String(r[mi]==null?'':r[mi]).trim();
+    var phoneRaw=mp===undefined?'':String(r[mp]==null?'':r[mp]).trim();
+    var phone=leadPhone(phoneRaw);
+    if(!name){ skip.push({i:idx,name:'',phone:phoneRaw,why:'من غير اسم'}); return; }
+    if(phone && existing[phone]){ skip.push({i:idx,name:name,phone:phoneRaw,why:'الرقم موجود بالفعل في الليدز'}); return; }
+    if(phone && seen[phone]){ skip.push({i:idx,name:name,phone:phoneRaw,why:'رقم مكرر جوه الملف نفسه'}); return; }
+    if(phone) seen[phone]=1;
+    imp.push({i:idx,name:name,phone:phoneRaw,noPhone:!phone});
+  });
+  return {imp:imp, skip:skip};
+}
+
+function leadPayload(st, row){
+  var p={};
+  LEAD_FIELDS.forEach(function(f){
+    var ci=st.map[f.k];
+    if(ci!==undefined) p[f.k]=String(row[ci]==null?'':row[ci]).trim();
+  });
+  p._key='';
+  return p;
+}
+
+function leadUpload(existingRows){
+  if(!canPay()){ toast('الرفع للأدمن والمدير بس', true); return; }
+  var st={headers:[], rows:[], map:{}, existing:existingRows||[], busy:false, done:false};
+  var wrap=document.createElement('div'); wrap.className='overlay';
+  wrap.innerHTML='<div class="sheet"><h3>رفع ملف عملاء</h3>'
+    +'<div id="luPick"><div class="field"><label>الملف (CSV أو Excel)</label>'
+    +'<input type="file" id="luFile" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div>'
+    +'<div class="small">أول صف في الملف لازم يكون أسماء الأعمدة (الاسم، الموبايل، الحالة، ملاحظات…). الصفوف اللي من غير اسم بتتخطى.</div>'
+    +'<div class="err hidden" id="luErr"></div></div>'
+    +'<div id="luWork" class="hidden"></div>'
+    +'<div class="form-actions" id="luActions"><button class="btn" id="luGo" disabled>استيراد</button>'
+    +'<button class="btn ghost" id="luClose">إغلاق</button></div></div>';
+  $('modal').innerHTML=''; $('modal').appendChild(wrap);
+  function close(){ if(st.busy) return; $('modal').innerHTML=''; }
+  function err(msg){ var e=$('luErr'); if(!e) return; if(msg){ e.textContent=msg; e.classList.remove('hidden'); } else e.classList.add('hidden'); }
+  $('luClose').onclick=close;
+  wrap.onclick=function(ev){ if(ev.target===wrap) close(); };
+
+  $('luFile').onchange=async function(){
+    var f=this.files && this.files[0];
+    if(!f) return;
+    err('');
+    var go=$('luGo'); go.disabled=true; go.textContent='بيقرا الملف…';
+    try{
+      var aoa;
+      if(/\.(xlsx|xls)$/i.test(f.name)){
+        var XLSX=await leadLoadXlsx();
+        var buf=await f.arrayBuffer();
+        var wb=XLSX.read(new Uint8Array(buf),{type:'array'});
+        var ws=wb.Sheets[wb.SheetNames[0]];
+        aoa=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''});
+      } else {
+        aoa=leadParseCsv(await f.text());
+      }
+      aoa=(aoa||[]).filter(function(r){ return r && r.some(function(x){ return String(x==null?'':x).trim()!==''; }); });
+      if(aoa.length<2) throw new Error('الملف فاضي أو فيه صف واحد بس — لازم يكون فيه عناوين وصف بيانات على الأقل.');
+      st.headers=aoa[0].map(function(x){ return String(x==null?'':x).trim(); });
+      st.rows=aoa.slice(1).map(function(r){ var o=r.slice(0); while(o.length<st.headers.length) o.push(''); return o; });
+      st.map=leadGuessMap(st.headers);
+      st.done=false;
+      leadRender();
+    }catch(e){
+      err(e.message||'الملف ما اتقراش');
+      go.textContent='استيراد';
+    }
+  };
+
+  function leadRender(){
+    var w=$('luWork'); w.classList.remove('hidden');
+    var h='<div class="card" style="margin:10px 0 0"><h3>تطابق الأعمدة</h3><div class="body">';
+    h+='<div class="small" style="margin-bottom:8px">اختار عمود الملف اللي يقابل كل خانة. التخمين جاهز — عدّل اللي مش مظبوط.</div>';
+    h+='<div class="grid2">';
+    LEAD_FIELDS.forEach(function(f){
+      h+='<div class="field"><label>'+esc(f.l)+(f.req?' *':'')+'</label><select data-lu-map="'+esc(f.k)+'">';
+      h+='<option value="">— مش موجود —</option>';
+      st.headers.forEach(function(hd,i){
+        if(!hd) return;
+        h+='<option value="'+i+'"'+(st.map[f.k]===i?' selected':'')+'>'+esc(hd)+'</option>';
+      });
+      h+='</select></div>';
+    });
+    h+='</div></div></div>';
+    h+='<div class="card" style="margin:10px 0 0"><h3>معاينة</h3><div class="body" id="luPrev"></div></div>';
+    h+='<div id="luSum" style="margin-top:10px"></div>';
+    w.innerHTML=h;
+    w.querySelectorAll('[data-lu-map]').forEach(function(sel){
+      sel.onchange=function(){
+        var k=sel.getAttribute('data-lu-map'), v=sel.value;
+        if(v==='') delete st.map[k]; else st.map[k]=Number(v);
+        leadPreview();
+      };
+    });
+    leadPreview();
+  }
+
+  function leadPreview(){
+    var plan=leadPlan(st), bad={};
+    plan.skip.forEach(function(s){ bad[s.i]=s.why; });
+    var show=st.rows.slice(0,5);
+    var h='<div class="tbl-wrap"><table class="tbl"><tr><th>#</th><th>الاسم</th><th>الموبايل</th><th>الحالة</th><th>ملاحظات</th><th></th></tr>';
+    show.forEach(function(r,idx){
+      var g=function(k){ var ci=st.map[k]; return ci===undefined?'':String(r[ci]==null?'':r[ci]); };
+      var why=bad[idx];
+      h+='<tr><td>'+nf(idx+1)+'</td><td>'+esc(g('الاسم')||'—')+'</td><td>'+esc(g('الموبايل')||'—')+'</td><td>'+esc(g('الحالة')||'—')+'</td><td>'+esc(g('ملاحظات')||'—')+'</td>';
+      h+='<td>'+(why?'<span class="badge bad">'+esc(why)+'</span>':'<span class="badge ok">جاهز</span>')+'</td></tr>';
+    });
+    h+='</table></div>';
+    if(st.rows.length>5) h+='<div class="small" style="margin-top:6px">معروض أول 5 صفوف من '+nf(st.rows.length)+'.</div>';
+    $('luPrev').innerHTML=h;
+
+    var noName=plan.skip.filter(function(s){ return s.why==='من غير اسم'; }).length;
+    var dup=plan.skip.length-noName;
+    var noPhone=plan.imp.filter(function(x){ return x.noPhone; }).length;
+    var s='<div class="card"><div class="body"><div class="r2" style="display:flex;gap:10px;flex-wrap:wrap;font-size:13px">';
+    s+='<span><b>'+nf(plan.imp.length)+'</b> هيتستورد</span>';
+    s+='<span style="color:#b45309"><b>'+nf(plan.skip.length)+'</b> هيتخطى</span>';
+    if(noName) s+='<span class="small">('+nf(noName)+' من غير اسم)</span>';
+    if(dup) s+='<span class="small">('+nf(dup)+' رقم مكرر)</span>';
+    if(noPhone) s+='<span class="small">('+nf(noPhone)+' من غير موبايل)</span>';
+    s+='</div>';
+    if(st.map['الاسم']===undefined) s+='<div class="err" style="margin-top:8px">لازم تحدد عمود الاسم قبل الاستيراد.</div>';
+    s+='</div></div>';
+    $('luSum').innerHTML=s;
+
+    var go=$('luGo');
+    if(st.done){ go.disabled=true; return; }
+    go.disabled=(st.map['الاسم']===undefined) || !plan.imp.length || st.busy;
+    go.textContent=plan.imp.length?('استيراد '+nf(plan.imp.length)+' سجل'):'استيراد';
+  }
+
+  $('luGo').onclick=async function(){
+    if(st.busy || st.done) return;          /* ضغطة تانية ما تعملش استيراد تاني */
+    var go=this;
+    var plan=leadPlan(st);
+    if(!plan.imp.length) return;
+    st.busy=true; go.disabled=true;
+    var ok=0, fail=[];
+    for(var i=0;i<plan.imp.length;i++){
+      go.textContent='بيتم الاستيراد '+nf(i+1)+'/'+nf(plan.imp.length)+'…';
+      try{
+        await api('apiSaveRow', tabDef('leads').tab, leadPayload(st, st.rows[plan.imp[i].i]));
+        ok++;
+      }catch(e){
+        fail.push({name:plan.imp[i].name, why:(e&&e.message)||'خطأ في الحفظ'});
+      }
+    }
+    st.busy=false; st.done=true;
+    /* تحديث قايمة الموجودين عشان لو اتعاد الرفع في نفس الجلسة يتلقط كمكرر */
+    try{
+      var fresh=await api('apiListRows', tabDef('leads').tab);
+      st.existing=(fresh&&fresh.rows)||st.existing;
+    }catch(e){}
+
+    var h='<div class="card"><h3>نتيجة الرفع</h3><div class="body">';
+    h+='<div class="kpis" style="margin:0 0 10px">';
+    h+=kpi('اتستورد', nf(ok), 'سجل جديد', ok?'good':'warn');
+    h+=kpi('اتخطى', nf(plan.skip.length+fail.length), 'ما اتكتبش', (plan.skip.length+fail.length)?'warn':'good');
+    h+='</div>';
+    if(plan.skip.length){
+      h+='<div class="small" style="margin-bottom:6px"><b>اللي اتخطى:</b></div>';
+      h+='<div style="max-height:180px;overflow:auto">';
+      plan.skip.forEach(function(s){ h+='<div class="urow" style="padding:6px 0"><div class="umeta"><b>'+esc(s.name||'(من غير اسم)')+'</b><span class="small">'+esc(s.phone||'—')+'</span></div><span class="badge bad">'+esc(s.why)+'</span></div>'; });
+      h+='</div>';
+    }
+    if(fail.length){
+      h+='<div class="small" style="margin:10px 0 6px"><b>حصل خطأ في:</b></div>';
+      fail.forEach(function(f){ h+='<div class="urow" style="padding:6px 0"><div class="umeta"><b>'+esc(f.name)+'</b></div><span class="badge bad">'+esc(f.why)+'</span></div>'; });
+    }
+    h+='<div class="small" style="margin-top:10px">القايمة اتحدثت تحت.</div>';
+    h+='</div></div>';
+    $('luPick').classList.add('hidden');
+    $('luWork').innerHTML=h;
+    go.textContent='خلص';
+    go.disabled=true;
+    toast('اتستورد '+nf(ok)+' سجل');
+    renderGeneric('leads');
+  };
+}
 
 /* ============ نموذج عام ============ */
 function openForm(title, fields, vals, onSave, onDelete){
