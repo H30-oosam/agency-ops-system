@@ -257,6 +257,170 @@ async function saTable(token, name) {
   return out;
 }
 
+// Reads a tab with whatever headers the sheet actually has. Used for the tabs
+// whose column order is not fixed in SHEET_SCHEMA (الإعدادات, قاعدة البيانات,
+// الأونبوردنج, المالية, الإعلانات). Dates arrive as serial numbers, so a header
+// that names a date is converted the same way table_/fmtDate_ does it.
+async function saRaw(token, name) {
+  const range = "'" + name + "'!A1:ZZ2000";
+  const values = await saGetValues(token, range);
+  const rows = values.values || [];
+  if (!rows.length) return { headers: [], rows: [] };
+  const headers = (rows[0] || []).map(function (h) { return String(h === null || h === undefined ? '' : h).trim(); });
+  const out = [];
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i] || [];
+    const o = {};
+    let empty = true;
+    for (let j = 0; j < headers.length; j++) {
+      if (!headers[j]) continue;
+      let v = r[j];
+      if (v === undefined || v === null) v = '';
+      if (typeof v === 'number' && /تاريخ|^من$|^إلى$|^الشهر$/.test(headers[j])) v = saSerialToYmd(v);
+      if (typeof v === 'string') v = v.trim();
+      o[headers[j]] = v;
+      if (v !== '') empty = false;
+    }
+    if (!empty) out.push(o);
+  }
+  return { headers: headers, rows: out };
+}
+
+function saSettings(rows) {
+  const m = {};
+  rows.forEach(function (r) { m[String(r['المفتاح'])] = r['القيمة']; });
+  return m;
+}
+
+function saLists(rows) {
+  const out = {};
+  rows.forEach(function (r) {
+    const k = String(r['القائمة']);
+    if (!out[k]) out[k] = [];
+    out[k].push(String(r['القيمة']));
+  });
+  return out;
+}
+
+const ONB_STEPS = ['توقيع العقد', 'استلام الملفات', 'الوصول للحسابات', 'خطة المحتوى', 'الموافقات', 'الحملات', 'التقرير الأول'];
+
+function saIsDone(v) {
+  const x = String(v || '').trim();
+  return x === 'تم' || x === 'نعم' || x === '✓' || x === 'TRUE' || x === 'true' || x === '1';
+}
+
+function saReadiness(obj) {
+  let done = 0;
+  ONB_STEPS.forEach(function (k) { if (saIsDone(obj[k])) done++; });
+  return Math.round(done * 100 / ONB_STEPS.length);
+}
+
+async function saBootstrap(token, sess) {
+  const settingsRows = (await saRaw(token, 'الإعدادات')).rows;
+  const listRows = (await saRaw(token, 'قاعدة البيانات')).rows;
+  const clients = await saTable(token, 'العملاء');
+  const contracts = await saTable(token, 'العقود');
+  const team = await saTable(token, 'الفريق');
+  const s = saSettings(settingsRows);
+  return {
+    user: { name: sess.name, role: sess.role },
+    company: s.companyName || '',
+    settings: s,
+    lists: saLists(listRows),
+    counts: { clients: clients.length, contracts: contracts.length, team: team.length },
+  };
+}
+
+async function saDashboardData(token) {
+  const contracts = await saTable(token, 'العقود');
+  const clients = await saTable(token, 'العملاء');
+  const team = await saTable(token, 'الفريق');
+  const s = saSettings((await saRaw(token, 'الإعدادات')).rows);
+  let total = 0, paid = 0, activeContracts = 0;
+  contracts.forEach(function (c) {
+    if (String(c['حالة العقد']) === 'ملغي') return;
+    total += saNum(c['قيمة العقد']);
+    paid += saNum(c['المدفوع']);
+    if (String(c['حالة العقد']) === 'ساري ونشط') activeContracts++;
+  });
+  let activeClients = 0, monthly = 0;
+  const byStatus = {};
+  clients.forEach(function (c) {
+    const st = String(c['الحالة'] || 'غير محدد');
+    byStatus[st] = (byStatus[st] || 0) + 1;
+    if (st === 'نشط - جاري العمل') { activeClients++; monthly += saNum(c['القيمة الشهرية']); }
+  });
+  const recent = contracts.slice(-6).reverse().map(function (c) {
+    return {
+      no: String(c['رقم العقد']), client: String(c['اسم العميل']),
+      total: saNum(c['قيمة العقد']), paid: saNum(c['المدفوع']),
+      remaining: Math.max(0, saNum(c['قيمة العقد']) - saNum(c['المدفوع'])),
+      status: String(c['حالة العقد']), payStatus: String(c['حالة الدفع']),
+      end: String(c['تاريخ النهاية']),
+    };
+  });
+  return {
+    currency: s.currency || 'ج.م',
+    kpis: {
+      revenue: total,
+      collected: paid,
+      remaining: Math.max(0, total - paid),
+      monthlyRevenue: monthly,
+      activeClients: activeClients,
+      clients: clients.length,
+      activeContracts: activeContracts,
+      contracts: contracts.length,
+      team: team.length,
+      targetRevenue: saNum(s.targetRevenue),
+      targetClients: saNum(s.targetClients),
+    },
+    byStatus: byStatus,
+    recent: recent,
+  };
+}
+
+async function saListRows(token, tab) {
+  const keyField = tab === 'المالية' ? 'رقم الحركة' : 'الكود';
+  const data = await saRaw(token, tab);
+  return {
+    tab: tab, headers: data.headers,
+    rows: data.rows.map(function (r) {
+      const o = {};
+      data.headers.forEach(function (h) { if (h) o[h] = r[h]; });
+      o._key = String(r[keyField] || '');
+      return o;
+    }),
+  };
+}
+
+async function saWorkSummary(token) {
+  const tasks = await saTasks(token);
+  const projects = await saProjects(token);
+  const onb = (await saRaw(token, 'الأونبوردنج')).rows;
+  const open = tasks.filter(function (t) { return t.status !== 'مكتمل' && t.status !== 'تم'; });
+  return {
+    tasksTotal: tasks.length, tasksOpen: open.length,
+    tasksLate: tasks.filter(function (t) { return t.late; }).length,
+    projectsTotal: projects.length,
+    projectsActive: projects.filter(function (p) { return p.status === 'جاري' || p.status === 'نشط'; }).length,
+    onboardingTotal: onb.length,
+    onboardingPending: onb.filter(function (o) { return saReadiness(o) < 100; }).length,
+  };
+}
+
+async function saDashboardAll(token) {
+  const out = {};
+  out.dashboard = await saDashboardData(token);
+  try { out.work = await saWorkSummary(token); } catch (e) { out.work = null; }
+  try { out.tasks = await saTasks(token); } catch (e) { out.tasks = []; }
+  try { out.projects = await saProjects(token); } catch (e) { out.projects = []; }
+  try { out.finance = await saListRows(token, 'المالية'); } catch (e) { out.finance = null; }
+  try { out.ads = await saListRows(token, 'الإعلانات'); } catch (e) { out.ads = null; }
+  return out;
+}
+
+
+
 function saToday() {
   const cairo = new Date(Date.now() + 2 * 3600 * 1000);
   return new Date(Date.UTC(cairo.getUTCFullYear(), cairo.getUTCMonth(), cairo.getUTCDate()));
@@ -436,7 +600,7 @@ async function saSession(token, maxAgeMs) {
       } else { const ed = new Date(es); if (!isNaN(ed.getTime())) expMs = ed.getTime(); }
     }
     if (!isNaN(expMs) && expMs < now) throw new Error('expired');
-    const out = { role: String(row[3] || '') };
+    const out = { role: String(row[3] || ''), name: String(row[2] || '') };
     if (saSessCache.size > 200) saSessCache.clear();
     saSessCache.set(sKey, { t: Date.now(), body: out });
     return out;
@@ -446,14 +610,16 @@ async function saSession(token, maxAgeMs) {
 
 const SHEETS_ROUTES = new Set(['apiClients', 'apiPayments', 'apiTasks', 'apiProjects', 'apiInstallments', 'apiTeam']);
 
-async function saRoute(fn) {
+async function saRoute(fn, sess) {
   const saTok = await saAccessToken();
+  if (fn === 'apiBootstrap') return saBootstrap(saTok, sess || { name: '', role: '' });
   if (fn === 'apiTasks') return saTasks(saTok);
   if (fn === 'apiClients') return saClients(saTok);
   if (fn === 'apiPayments') return saPayments(saTok);
   if (fn === 'apiProjects') return saProjects(saTok);
   if (fn === 'apiInstallments') return saInstallments(saTok);
   if (fn === 'apiTeam') return saTeam(saTok);
+  if (fn === 'apiDashboardAll') return saDashboardAll(saTok);
   throw new Error('no sheets route');
 }
 
@@ -464,7 +630,7 @@ function firstDiff(a, b) {
   return null;
 }
 
-const COMPARE_ROUTES = new Set(['apiTasks', 'apiClients', 'apiPayments', 'apiProjects', 'apiInstallments', 'apiTeam']);
+const COMPARE_ROUTES = new Set(['apiTasks', 'apiClients', 'apiPayments', 'apiProjects', 'apiInstallments', 'apiTeam', 'apiDashboardAll', 'apiBootstrap']);
 
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -495,7 +661,9 @@ module.exports = async (req, res) => {
   if (COMPARE_ROUTES.has(fn)) {
     if (String(body.compare || '') === '1') {
       try {
-        const mine = JSON.stringify(await saRoute(fn));
+        const cmpTok = Array.isArray(body.args) ? body.args[0] : '';
+        const cmpSess = await saSession(cmpTok, SA_TTL_MS).catch(function () { return null; });
+        const mine = JSON.stringify(await saRoute(fn, cmpSess));
         const upstream = await fetchUpstream(fn, Array.isArray(body.args) ? body.args : []);
         const theirs = JSON.stringify(JSON.parse(upstream));
         const diff = firstDiff(mine, theirs);
