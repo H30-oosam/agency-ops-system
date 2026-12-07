@@ -310,6 +310,28 @@ async function saClients(token) {
 }
 
 
+
+// Small in-function cache for the Sheets path, mirroring the proxy's own TTL:
+// a warm tab switch costs nothing, and any write busts it because the app sends a
+// new `bust` value after a save.
+const saCache = new Map();
+const SA_TTL_MS = 60 * 1000;
+
+function saCacheGet(key) {
+  const hit = saCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.t > SA_TTL_MS) {
+    saCache.delete(key);
+    return null;
+  }
+  return hit.body;
+}
+
+function saCacheSet(key, body) {
+  if (saCache.size > 200) saCache.clear();
+  saCache.set(key, { t: Date.now(), body: body });
+}
+
 // Session check for the Sheets path. Mirrors session_() in code!A1: the token must
 // exist in «الجلسات», carry status 'نشطة', and not be past its expiry.
 async function saSession(token) {
@@ -395,9 +417,19 @@ module.exports = async (req, res) => {
         res.status(200).json({ error: 'انتهت الجلسة، سجّل الدخول تاني' });
         return;
       }
+      const cKey = fn + '|' + String(token).slice(-8) + '|' + String(body.bust || 0);
+      const cached = saCacheGet(cKey);
+      if (cached) {
+        res.setHeader('X-Sheets-Cache', 'hit');
+        res.status(200).send(cached);
+        return;
+      }
       try {
         const out = await saRoute(fn);
-        res.status(200).json(out);
+        const text = JSON.stringify(out);
+        saCacheSet(cKey, text);
+        res.setHeader('X-Sheets-Cache', 'miss');
+        res.status(200).send(text);
         return;
       } catch (e) {
         // fall through to Apps Script so a Sheets problem never empties a tab
