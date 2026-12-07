@@ -611,8 +611,8 @@ async function saTeam(token) {
 // new `bust` value after a save.
 const saCache = new Map();
 const SA_TTL_MS = 60 * 1000;
-const SA_FRESH_MS = 10 * 60 * 1000;
-const SA_STALE_MS = 40 * 60 * 1000;
+const SA_FRESH_MS = 120 * 1000;
+const SA_STALE_MS = 180 * 1000;
 
 function saCacheAge(key) {
   const hit = saCache.get(key);
@@ -639,14 +639,15 @@ function saCacheSet(key, body) {
 const saSessCache = new Map();
 
 async function saSession(token, maxAgeMs) {
+  // No reuse: every authenticated read re-validates. The session row and the user
+  // row come back in one batchGet. The role is read from المستخدمون, never from the
+  // snapshot stored in الجلسات, so a role change or a suspension bites on the very
+  // next request instead of lasting until the session is revoked.
   if (!token) throw new Error('expired');
-  const sKey = String(token).slice(-8);
-  const maxAge = maxAgeMs || SA_TTL_MS;
-  const hit = saSessCache.get(sKey);
-  if (hit && Date.now() - hit.t < maxAge) return hit.body;
-  const headers = ['التوكن', 'معرف المستخدم', 'الاسم', 'الصلاحية', 'تاريخ الإنشاء', 'ينتهي', 'الحالة'];
-  const values = await saGetValues(await saAccessToken(), "'الجلسات'!A1:G1000");
-  const rows = values.values || [];
+  const saTok = await saAccessToken();
+  const res = await saBatchGet(saTok, ["'الجلسات'!A1:G2000", "'المستخدمون'!A1:G2000"], 'UNFORMATTED_VALUE');
+  const rows = res[0] || [];
+  const users = res[1] || [];
   const now = Date.now();
   for (let i = 1; i < rows.length; i++) {
     const row = rows[i] || [];
@@ -666,10 +667,18 @@ async function saSession(token, maxAgeMs) {
       } else { const ed = new Date(es); if (!isNaN(ed.getTime())) expMs = ed.getTime(); }
     }
     if (!isNaN(expMs) && expMs < now) throw new Error('expired');
-    const out = { role: String(row[3] || ''), name: String(row[2] || '') };
-    if (saSessCache.size > 200) saSessCache.clear();
-    saSessCache.set(sKey, { t: Date.now(), body: out });
-    return out;
+    const userId = String(row[1] || '');
+    let role = '', name = '';
+    for (let j = 1; j < users.length; j++) {
+      const u = users[j] || [];
+      if (String(u[0] || '') !== userId) continue;
+      if (String(u[5] || '') !== 'نشط') throw new Error('expired');
+      role = String(u[4] || '');
+      name = String(u[1] || '');
+      break;
+    }
+    if (!role) throw new Error('expired');
+    return { role: role, name: name };
   }
   throw new Error('expired');
 }
@@ -745,7 +754,7 @@ module.exports = async (req, res) => {
         // A busted read still re-checks the session, but reuses a check younger than
       // 30s: a save should not pay for a token mint plus a Sheets round trip.
       let sess = null;
-      sess = await saSession(token, String(body.bust || '') !== '' ? 30 * 1000 : SA_TTL_MS);
+      sess = await saSession(token, 0);
       } catch (e) {
         res.status(200).json({ error: 'انتهت الجلسة، سجّل الدخول تاني' });
         return;
@@ -838,6 +847,15 @@ module.exports = async (req, res) => {
   // A bootstrap or a dashboard load means someone just opened the app: warm the
   // next few tabs in the background while this response goes out.
   if (fn === 'apiBootstrap' || fn === 'apiDashboardAll') warmFor(args);
+
+  if (!PUBLIC_ROUTES.has(fn)) {
+    try {
+      await saSession((args || [])[0], 0);
+    } catch (e) {
+      res.status(200).json({ error: 'انتهت الجلسة، سجّل الدخول تاني' });
+      return;
+    }
+  }
 
   const key = keyOf(fn, args, bust);
   const hit = cache.get(key);
