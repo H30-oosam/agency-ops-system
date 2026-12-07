@@ -241,7 +241,7 @@ table.tbl tr.click:hover{background:#f7faf8}
 var API_URL = (window.AG_CONFIG && window.AG_CONFIG.apiUrl) || '';
 /* بروكسي القراءة على فيرسل: بيخفف الحمل عن Apps Script ويرجّع الرد في أجزاء من الثانية.
    لو فشل لأي سبب، الكود بيرجع لـ Apps Script على طول. */
-var PROXY_URL = 'https://agency-ops-system.vercel.app/api/read';
+var PROXY_URL = location.protocol === 'file:' ? 'https://rehab-company.vercel.app/api/read' : '/api/read';
 var PROXY_READS = {
   apiPublic:1, apiBootstrap:1, apiDashboard:1, apiDashboardAll:1, apiWorkSummary:1,
   apiTeam:1, apiTeamOptions:1, apiClients:1, apiContracts:1, apiSettings:1, apiLists:1,
@@ -1777,4 +1777,4 @@ function openForm(title, fields, vals, onSave, onDelete){
 boot();
 </script>
 </body>
-</html>
+  </html>
