@@ -200,6 +200,7 @@ const SHEET_SCHEMA = {
   'المهام': ['الكود', 'المهمة', 'كود المشروع', 'اسم العميل', 'القسم', 'المسؤول', 'تاريخ البدء', 'تاريخ التسليم', 'الحالة', 'الأولوية', 'ملاحظات'],
   'العملاء': ['الكود', 'البراند', 'جهة الاتصال', 'الموبايل', 'البريد', 'القطاع', 'الخدمات', 'مصدر العميل', 'الحالة', 'المسؤول', 'القيمة الشهرية', 'أول تواصل', 'ملاحظات'],
   'العقود': ['رقم العقد', 'كود العميل', 'اسم العميل', 'نوع الخدمة', 'تاريخ البداية', 'تاريخ النهاية', 'قيمة العقد', 'المدفوع', 'حالة الدفع', 'حالة العقد', 'رابط العقد', 'المسؤول'],
+'المدفوعات': ['رقم الدفعة', 'اسم العميل', 'المرجع', 'المبلغ', 'طريقة الدفع', 'تاريخ الدفع', 'رابط الإثبات', 'الحالة', 'أكده', 'تاريخ التأكيد', 'رقم الإيصال', 'ملاحظات'],
 };
 const DATE_COLS = new Set([
   'تاريخ البدء', 'تاريخ التسليم', 'أول تواصل', 'تاريخ البداية', 'تاريخ النهاية', 'تاريخ الدفع',
@@ -311,6 +312,17 @@ async function saClients(token) {
 
 
 
+async function saPayments(token) {
+  const rows = await saTable(token, 'المدفوعات');
+  return rows.map(function (r) {
+    return {
+      no: String(r['رقم الدفعة']), client: String(r['اسم العميل']), ref: String(r['المرجع']),
+      amount: saNum(r['المبلغ']), method: String(r['طريقة الدفع']), date: String(r['تاريخ الدفع'] || ''),
+      proof: String(r['رابط الإثبات']), status: String(r['الحالة']), by: String(r['أكده']),
+      confirmedAt: String(r['تاريخ التأكيد'] || ''), receipt: String(r['رقم الإيصال']), notes: String(r['ملاحظات']),
+    };
+  });
+}
 // Small in-function cache for the Sheets path, mirroring the proxy's own TTL:
 // a warm tab switch costs nothing, and any write busts it because the app sends a
 // new `bust` value after a save.
@@ -354,7 +366,16 @@ async function saSession(token, noCache) {
     const exp = row[5];
     let expMs = NaN;
     if (typeof exp === 'number') expMs = Math.round((exp - 25569) * 86400 * 1000);
-    else if (exp) expMs = new Date(String(exp)).getTime();
+    else if (exp) {
+      const es = String(exp).trim();
+      if (es.charAt(4) === '-' && es.length >= 10) {
+        const y = parseInt(es.slice(0, 4), 10), mo = parseInt(es.slice(5, 7), 10), da = parseInt(es.slice(8, 10), 10);
+        let hh = 23, mi = 59, ss = 59;
+        const sp = es.indexOf(' ');
+        if (sp > 0) { const tp = es.slice(sp + 1).split(':'); hh = parseInt(tp[0], 10) || 0; mi = parseInt(tp[1], 10) || 0; ss = tp[2] ? (parseInt(tp[2], 10) || 0) : 0; }
+        expMs = Date.UTC(y, mo - 1, da, hh, mi, ss);
+      } else { const ed = new Date(es); if (!isNaN(ed.getTime())) expMs = ed.getTime(); }
+    }
     if (!isNaN(expMs) && expMs < now) throw new Error('expired');
     const out = { role: String(row[3] || '') };
     if (saSessCache.size > 200) saSessCache.clear();
@@ -370,6 +391,7 @@ async function saRoute(fn) {
   const saTok = await saAccessToken();
   if (fn === 'apiTasks') return saTasks(saTok);
   if (fn === 'apiClients') return saClients(saTok);
+  if (fn === 'apiPayments') return saPayments(saTok);
   throw new Error('no sheets route');
 }
 
