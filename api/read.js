@@ -355,7 +355,7 @@ module.exports = async (req, res) => {
     if (String(body.compare || '') === '1') {
       try {
         const mine = JSON.stringify(await saRoute(fn));
-        const upstream = await fetchUpstream(fn, args);
+        const upstream = await fetchUpstream(fn, Array.isArray(body.args) ? body.args : []);
         const theirs = JSON.stringify(JSON.parse(upstream));
         const diff = firstDiff(mine, theirs);
         res.status(200).json({ equal: diff === null, mine_len: mine.length, theirs_len: theirs.length, diff: diff });
