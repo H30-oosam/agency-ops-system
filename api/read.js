@@ -201,6 +201,8 @@ const SHEET_SCHEMA = {
   'العملاء': ['الكود', 'البراند', 'جهة الاتصال', 'الموبايل', 'البريد', 'القطاع', 'الخدمات', 'مصدر العميل', 'الحالة', 'المسؤول', 'القيمة الشهرية', 'أول تواصل', 'ملاحظات'],
   'العقود': ['رقم العقد', 'كود العميل', 'اسم العميل', 'نوع الخدمة', 'تاريخ البداية', 'تاريخ النهاية', 'قيمة العقد', 'المدفوع', 'حالة الدفع', 'حالة العقد', 'رابط العقد', 'المسؤول'],
 'المدفوعات': ['رقم الدفعة', 'اسم العميل', 'المرجع', 'المبلغ', 'طريقة الدفع', 'تاريخ الدفع', 'رابط الإثبات', 'الحالة', 'أكده', 'تاريخ التأكيد', 'رقم الإيصال', 'ملاحظات'],
+  'المشاريع': ['الكود', 'اسم المشروع', 'كود العميل', 'اسم العميل', 'مدير المشروع', 'تاريخ البداية', 'تاريخ النهاية', 'نسبة الإنجاز', 'الحالة', 'ملاحظات'],
+  'الأقساط': ['الكود', 'اسم العميل', 'البرنامج / العقد', 'الإجمالي', 'المدفوع', 'المتبقي', 'تاريخ القسط', 'الحالة', 'ملاحظات'],
 };
 const DATE_COLS = new Set([
   'تاريخ البدء', 'تاريخ التسليم', 'أول تواصل', 'تاريخ البداية', 'تاريخ النهاية', 'تاريخ الدفع',
@@ -323,6 +325,44 @@ async function saPayments(token) {
     };
   });
 }
+
+async function saProjects(token) {
+  const projects = await saTable(token, 'المشاريع');
+  const tasks = await saTable(token, 'المهام');
+  return projects.map(function (r) {
+    const code = String(r['الكود']);
+    const mine = tasks.filter(function (t) { return String(t['كود المشروع']) === code; });
+    const done = mine.filter(function (t) {
+      const st = String(t['الحالة']);
+      return st === 'مكتمل' || st === 'تم';
+    }).length;
+    const stored = saNum(r['نسبة الإنجاز']);
+    return {
+      code: code, name: String(r['اسم المشروع']), clientCode: String(r['كود العميل']),
+      client: String(r['اسم العميل']), manager: String(r['مدير المشروع']),
+      start: String(r['تاريخ البداية'] || ''), end: String(r['تاريخ النهاية'] || ''),
+      progress: mine.length ? Math.round(done * 100 / mine.length) : stored, storedProgress: stored,
+      tasksTotal: mine.length, tasksDone: done,
+      status: String(r['الحالة']), notes: String(r['ملاحظات']),
+    };
+  });
+}
+
+async function saInstallments(token) {
+  const rows = await saTable(token, 'الأقساط');
+  return rows.map(function (r) {
+    const total = saNum(r['الإجمالي']);
+    const paid = saNum(r['المدفوع']);
+    let status = 'غير مدفوع';
+    if (total > 0 && paid >= total) status = 'مدفوع بالكامل';
+    else if (paid > 0) status = 'مدفوع جزئي';
+    return {
+      code: String(r['الكود']), client: String(r['اسم العميل']), program: String(r['البرنامج / العقد']),
+      total: total, paid: paid, remaining: Math.max(0, total - paid),
+      dueDate: String(r['تاريخ القسط'] || ''), status: status, notes: String(r['ملاحظات']),
+    };
+  });
+}
 // Small in-function cache for the Sheets path, mirroring the proxy's own TTL:
 // a warm tab switch costs nothing, and any write busts it because the app sends a
 // new `bust` value after a save.
@@ -399,6 +439,8 @@ async function saRoute(fn) {
   if (fn === 'apiTasks') return saTasks(saTok);
   if (fn === 'apiClients') return saClients(saTok);
   if (fn === 'apiPayments') return saPayments(saTok);
+  if (fn === 'apiProjects') return saProjects(saTok);
+  if (fn === 'apiInstallments') return saInstallments(saTok);
   throw new Error('no sheets route');
 }
 
@@ -408,6 +450,8 @@ function firstDiff(a, b) {
   if (a.length !== b.length) return { at: n, mine: a.slice(n, n + 40), theirs: b.slice(n, n + 40) };
   return null;
 }
+
+const COMPARE_ROUTES = new Set(['apiTasks', 'apiClients', 'apiPayments', 'apiProjects', 'apiInstallments']);
 
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -435,7 +479,7 @@ module.exports = async (req, res) => {
 
   const fn = String(body.fn || '');
 
-  if (fn === 'apiTasks' || fn === 'apiClients' || fn === 'apiPayments') {
+  if (COMPARE_ROUTES.has(fn)) {
     if (String(body.compare || '') === '1') {
       try {
         const mine = JSON.stringify(await saRoute(fn));
