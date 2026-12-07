@@ -180,13 +180,14 @@ async function saAccessToken() {
   return saTokenCache.token;
 }
 
-async function saGetValues(token, range) {
+async function saGetValues(token, range, render) {
   const url =
     'https://sheets.googleapis.com/v4/spreadsheets/' +
     SA_SHEET_ID +
     '/values/' +
     encodeURIComponent(range) +
-    '?majorDimension=ROWS';
+    '?majorDimension=ROWS' +
+    (render ? '&valueRenderOption=' + render : '');
   const res = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
   if (!res.ok) throw new Error('sheets read failed: ' + res.status);
   return res.json();
@@ -263,7 +264,7 @@ async function saTable(token, name) {
 // that names a date is converted the same way table_/fmtDate_ does it.
 async function saRaw(token, name) {
   const range = "'" + name + "'!A1:ZZ2000";
-  const values = await saGetValues(token, range);
+  const values = await saGetValues(token, range, 'UNFORMATTED_VALUE');
   const rows = values.values || [];
   if (!rows.length) return { headers: [], rows: [] };
   const headers = (rows[0] || []).map(function (h) { return String(h === null || h === undefined ? '' : h).trim(); });
@@ -608,7 +609,7 @@ async function saSession(token, maxAgeMs) {
   throw new Error('expired');
 }
 
-const SHEETS_ROUTES = new Set(['apiClients', 'apiPayments', 'apiTasks', 'apiProjects', 'apiInstallments', 'apiTeam']);
+const SHEETS_ROUTES = new Set(['apiClients', 'apiPayments', 'apiTasks', 'apiProjects', 'apiInstallments', 'apiTeam', 'apiDashboardAll']);
 
 async function saRoute(fn, sess) {
   const saTok = await saAccessToken();
