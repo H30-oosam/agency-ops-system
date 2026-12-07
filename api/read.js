@@ -203,6 +203,7 @@ const SHEET_SCHEMA = {
 'المدفوعات': ['رقم الدفعة', 'اسم العميل', 'المرجع', 'المبلغ', 'طريقة الدفع', 'تاريخ الدفع', 'رابط الإثبات', 'الحالة', 'أكده', 'تاريخ التأكيد', 'رقم الإيصال', 'ملاحظات'],
   'المشاريع': ['الكود', 'اسم المشروع', 'كود العميل', 'اسم العميل', 'مدير المشروع', 'تاريخ البداية', 'تاريخ النهاية', 'نسبة الإنجاز', 'الحالة', 'ملاحظات'],
   'الأقساط': ['الكود', 'اسم العميل', 'البرنامج / العقد', 'الإجمالي', 'المدفوع', 'المتبقي', 'تاريخ القسط', 'الحالة', 'ملاحظات'],
+  'الفريق': ['الكود', 'الاسم', 'المسمى', 'القسم', 'البريد', 'الموبايل', 'المسؤوليات', 'مستوى الصلاحية', 'مؤشرات الأداء', 'الحالة'],
 };
 const DATE_COLS = new Set([
   'تاريخ البدء', 'تاريخ التسليم', 'أول تواصل', 'تاريخ البداية', 'تاريخ النهاية', 'تاريخ الدفع',
@@ -363,6 +364,18 @@ async function saInstallments(token) {
     };
   });
 }
+
+async function saTeam(token) {
+  const rows = await saTable(token, 'الفريق');
+  return rows.map(function (r) {
+    return {
+      code: String(r['الكود']), name: String(r['الاسم']), title: String(r['المسمى']),
+      dept: String(r['القسم']), email: String(r['البريد']), phone: String(r['الموبايل']),
+      duties: String(r['المسؤوليات']), level: String(r['مستوى الصلاحية']),
+      kpis: String(r['مؤشرات الأداء']), status: String(r['الحالة']),
+    };
+  });
+}
 // Small in-function cache for the Sheets path, mirroring the proxy's own TTL:
 // a warm tab switch costs nothing, and any write busts it because the app sends a
 // new `bust` value after a save.
@@ -395,13 +408,12 @@ function saCacheSet(key, body) {
 // exist in «الجلسات», carry status 'نشطة', and not be past its expiry.
 const saSessCache = new Map();
 
-async function saSession(token, noCache) {
+async function saSession(token, maxAgeMs) {
   if (!token) throw new Error('expired');
   const sKey = String(token).slice(-8);
-  if (!noCache) {
-    const hit = saSessCache.get(sKey);
-    if (hit && Date.now() - hit.t < SA_TTL_MS) return hit.body;
-  }
+  const maxAge = maxAgeMs || SA_TTL_MS;
+  const hit = saSessCache.get(sKey);
+  if (hit && Date.now() - hit.t < maxAge) return hit.body;
   const headers = ['التوكن', 'معرف المستخدم', 'الاسم', 'الصلاحية', 'تاريخ الإنشاء', 'ينتهي', 'الحالة'];
   const values = await saGetValues(await saAccessToken(), "'الجلسات'!A1:G1000");
   const rows = values.values || [];
@@ -441,6 +453,7 @@ async function saRoute(fn) {
   if (fn === 'apiPayments') return saPayments(saTok);
   if (fn === 'apiProjects') return saProjects(saTok);
   if (fn === 'apiInstallments') return saInstallments(saTok);
+  if (fn === 'apiTeam') return saTeam(saTok);
   throw new Error('no sheets route');
 }
 
@@ -451,7 +464,7 @@ function firstDiff(a, b) {
   return null;
 }
 
-const COMPARE_ROUTES = new Set(['apiTasks', 'apiClients', 'apiPayments', 'apiProjects', 'apiInstallments']);
+const COMPARE_ROUTES = new Set(['apiTasks', 'apiClients', 'apiPayments', 'apiProjects', 'apiInstallments', 'apiTeam']);
 
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -495,7 +508,9 @@ module.exports = async (req, res) => {
     if (SHEETS_ROUTES.has(fn)) {
       const token = Array.isArray(body.args) ? body.args[0] : '';
       try {
-        await saSession(token, String(body.bust || '') !== '');
+        // A busted read still re-checks the session, but reuses a check younger than
+      // 30s: a save should not pay for a token mint plus a Sheets round trip.
+      await saSession(token, String(body.bust || '') !== '' ? 30 * 1000 : SA_TTL_MS);
       } catch (e) {
         res.status(200).json({ error: 'انتهت الجلسة، سجّل الدخول تاني' });
         return;
