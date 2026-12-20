@@ -79,8 +79,8 @@ a.row:focus-visible{outline:3px solid var(--green-400); outline-offset:3px}
 .chev{flex:0 0 auto; color:#8fa79e; display:grid; place-items:center}
 .chev svg{width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round}
 
-footer{text-align:center; font-size:12px; color:#7f9b91; padding-top:8px; line-height:1.8}
-footer .dot{opacity:.6; margin:0 6px}
+footer{display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:8px; font-size:12px; color:#7f9b91; padding-top:10px; line-height:1.7}
+footer .sep{opacity:.55}
 @media (min-width:520px){
   h1{font-size:34px}
   a.row{min-height:76px}
@@ -117,7 +117,7 @@ footer .dot{opacity:.6; margin:0 6px}
 
     <a class="row" href="https://www.instagram.com/rehabcompany1" target="_blank" rel="noopener">
       <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.2c3.2 0 3.58.01 4.85.07 1.17.05 1.8.25 2.23.41.56.22.96.48 1.38.9.42.42.68.82.9 1.38.16.42.36 1.06.41 2.23.06 1.27.07 1.65.07 4.85s-.01 3.58-.07 4.85c-.05 1.17-.25 1.8-.41 2.23-.22.56-.48.96-.9 1.38-.42.42-.82.68-1.38.9-.42.16-1.06.36-2.23.41-1.27.06-1.65.07-4.85.07s-3.58-.01-4.85-.07c-1.17-.05-1.8-.25-2.23-.41-.56-.22-.96-.48-1.38-.9-.42-.42-.68-.82-.9-1.38-.16-.42-.36-1.06-.41-2.23C2.21 15.58 2.2 15.2 2.2 12s.01-3.58.07-4.85c.05-1.17.25-1.8.41-2.23.22-.56.48-.96.9-1.38.42-.42.82-.68 1.38-.9.42-.16 1.06-.36 2.23-.41C8.42 2.21 8.8 2.2 12 2.2zm0 1.8c-3.15 0-3.52.01-4.76.07-1.15.05-1.77.24-2.18.4-.55.21-.94.47-1.35.88-.41.41-.67.8-.88 1.35-.16.41-.35 1.03-.4 2.18-.06 1.24-.07 1.61-.07 4.76s.01 3.52.07 4.76c.05 1.15.24 1.77.4 2.18.21.55.47.94.88 1.35.41.41.8.67 1.35.88.41.16 1.03.35 2.18.4 1.24.06 1.61.07 4.76.07s3.52-.01 4.76-.07c1.15-.05 1.77-.24 2.18-.4.55-.21.94-.47 1.35-.88.41-.41.67-.8.88-1.35.16-.41.35-1.03.4-2.18.06-1.24.07-1.61.07-4.76s-.01-3.52-.07-4.76c-.05-1.15-.24-1.77-.4-2.18-.21-.55-.47-.94-.88-1.35-.41-.41-.8-.67-1.35-.88-.41-.16-1.03-.35-2.18-.4-1.24-.06-1.61-.07-4.76-.07zm0 3.06a4.94 4.94 0 110 9.88 4.94 4.94 0 010-9.88zm0 1.8a3.14 3.14 0 100 6.28 3.14 3.14 0 000-6.28zm5.15-1.86a1.15 1.15 0 110 2.3 1.15 1.15 0 010-2.3z"/></svg></span>
-      <span class="txt"><span class="lbl">إنستجرام</span><span class="sub">rehabcompany1@</span></span>
+      <span class="txt"><span class="lbl">إنستجرام</span><span class="sub" dir="ltr" style="unicode-bidi:isolate;text-align:right">@rehabcompany1</span></span>
       <span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span>
     </a>
 
@@ -135,7 +135,9 @@ footer .dot{opacity:.6; margin:0 6px}
   </nav>
 
   <footer>
-    شركة رحاب للتسويق والتدريب والاستشارات<span class="dot">•</span>2026
+    <span>شركة رحاب للتسويق والتدريب والاستشارات</span>
+    <span class="sep" aria-hidden="true">•</span>
+    <span>2026</span>
   </footer>
 </div>
 </body>
