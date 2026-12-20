@@ -449,8 +449,13 @@ function saListRowsFrom(tab, keyField, raw) {
 }
 
 async function saBootstrap(token, sess) {
-  const t = await saTables(token, ['العملاء', 'العقود', 'الفريق']);
-  const r = await saRawTables(token, ['الإعدادات', 'قاعدة البيانات']);
+  // الرنجات المستقلة بتتقرأ في نفس الوقت: كانوا رحلتين متتاليتين لنفس الشيت.
+  const both = await Promise.all([
+    saTables(token, ['العملاء', 'العقود', 'الفريق']),
+    saRawTables(token, ['الإعدادات', 'قاعدة البيانات']),
+  ]);
+  const t = both[0];
+  const r = both[1];
   const s = saSettingsMap(r['الإعدادات'].rows);
   return {
     user: { name: sess.name, role: sess.role },
@@ -462,8 +467,13 @@ async function saBootstrap(token, sess) {
 }
 
 async function saDashboardAll(token) {
-  const t = await saTables(token, ['العقود', 'العملاء', 'الفريق', 'المهام', 'المشاريع']);
-  const r = await saRawTables(token, ['الإعدادات', 'الأونبوردنج', 'المالية', 'الإعلانات']);
+  // نفس السبب: قراءتين مستقلتين، فبيتبعتوا مع بعض بدل ما يستنوا بعض.
+  const both = await Promise.all([
+    saTables(token, ['العقود', 'العملاء', 'الفريق', 'المهام', 'المشاريع']),
+    saRawTables(token, ['الإعدادات', 'الأونبوردنج', 'المالية', 'الإعلانات']),
+  ]);
+  const t = both[0];
+  const r = both[1];
   // Key order matters: this object is diffed against the Apps Script answer, so
   // it is written in exactly the order apiDashboardAll builds it.
   const out = {};
