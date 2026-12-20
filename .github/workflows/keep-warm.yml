@@ -4,6 +4,7 @@ name: keep-warm
 # ما يناموش، فأول فتحة بعد سكون ما تدفعش تمن cold start.
 # قراءة عامة بس: مفيش توكن، مفيش كتابة، ومش بتلمس أي بيانات مستخدمين.
 # تشغيل واحد لكل دورة، بطلب واحد، بمهلة 3 دقايق، من غير أي إعادة محاولة أو حلقة.
+# -f: أي رد مش 2xx يخلي التشغيل يبان أحمر، فالبينج بيشتغل كمراقب كمان.
 on:
   schedule:
     - cron: '*/5 * * * *'
@@ -19,7 +20,7 @@ jobs:
     steps:
       - name: ping /api/read (apiPublic)
         run: |
-          curl -sS -m 20 -o /dev/null \
+          curl -fsS -m 20 -o /dev/null \
             -w 'status=%{http_code} ttfb=%{time_starttransfer}s total=%{time_total}s\n' \
             -X POST -H 'Content-Type: text/plain;charset=utf-8' \
             --data '{"fn":"apiPublic","args":[]}' \
