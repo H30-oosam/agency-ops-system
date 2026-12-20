@@ -1,0 +1,26 @@
+name: keep-warm
+
+# بيضرب مسار القراءة العام (apiPublic) كل 5 دقايق عشان فيرسل وApps Script
+# ما يناموش، فأول فتحة بعد سكون ما تدفعش تمن cold start.
+# قراءة عامة بس: مفيش توكن، مفيش كتابة، ومش بتلمس أي بيانات مستخدمين.
+# تشغيل واحد لكل دورة، بطلب واحد، بمهلة 3 دقايق، من غير أي إعادة محاولة أو حلقة.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: keep-warm
+  cancel-in-progress: false
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: ping /api/read (apiPublic)
+        run: |
+          curl -sS -m 20 -o /dev/null \
+            -w 'status=%{http_code} ttfb=%{time_starttransfer}s total=%{time_total}s\n' \
+            -X POST -H 'Content-Type: text/plain;charset=utf-8' \
+            --data '{"fn":"apiPublic","args":[]}' \
+            https://rehab-company.vercel.app/api/read
