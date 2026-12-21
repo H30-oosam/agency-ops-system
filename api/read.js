@@ -776,7 +776,9 @@ async function saPermsOut(token, sess) {
   };
 }
 
-const SHEETS_ROUTES = new Set(['apiClients', 'apiPayments', 'apiTasks', 'apiProjects', 'apiInstallments', 'apiTeam', 'apiDashboardAll', 'apiBootstrap', 'apiSettings', 'apiLists', 'apiTeamOptions', 'apiUsers', 'apiPerms']);
+// apiPerms لسه على Apps Script: شكل تاب «الصلاحيات» مش متأكد منه، ومصفوفة
+// صلاحيات فاضية في شاشة المستخدمين أخطر من بطء ثانية.
+const SHEETS_ROUTES = new Set(['apiClients', 'apiPayments', 'apiTasks', 'apiProjects', 'apiInstallments', 'apiTeam', 'apiDashboardAll', 'apiBootstrap', 'apiSettings', 'apiLists', 'apiTeamOptions', 'apiUsers']);
 
 async function saRoute(fn, sess) {
   const saTok = await saAccessToken();
@@ -877,7 +879,6 @@ module.exports = async (req, res) => {
         return;
       } catch (e) {
         // fall through to Apps Script so a Sheets problem never empties a tab
-        res.setHeader('X-Sheets-Err', String(e && e.message ? e.message : e).slice(0, 160));
       }
     }
   }
