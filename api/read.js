@@ -848,11 +848,11 @@ module.exports = async (req, res) => {
     }
     if (SHEETS_ROUTES.has(fn)) {
       const token = Array.isArray(body.args) ? body.args[0] : '';
-      try {
-        // A busted read still re-checks the session, but reuses a check younger than
-      // 30s: a save should not pay for a token mint plus a Sheets round trip.
+      // sess لازم يتعرّف برّه الـtry: كان جوّه، فكل مسار الشيت كان بيرمي
+      // ReferenceError ويرجع لـApps Script من غير ما حد ياخد باله.
       let sess = null;
-      sess = await saSession(token, 0);
+      try {
+        sess = await saSession(token, 0);
       } catch (e) {
         res.status(200).json({ error: 'انتهت الجلسة، سجّل الدخول تاني' });
         return;
