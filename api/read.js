@@ -877,6 +877,7 @@ module.exports = async (req, res) => {
         return;
       } catch (e) {
         // fall through to Apps Script so a Sheets problem never empties a tab
+        res.setHeader('X-Sheets-Err', String(e && e.message ? e.message : e).slice(0, 160));
       }
     }
   }
