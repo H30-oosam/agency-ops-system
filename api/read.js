@@ -688,12 +688,95 @@ async function saSession(token, maxAgeMs) {
       break;
     }
     if (!role) throw new Error('expired');
-    return { role: role, name: name };
+    return { id: userId, role: role, name: name };
   }
   throw new Error('expired');
 }
 
-const SHEETS_ROUTES = new Set(['apiClients', 'apiPayments', 'apiTasks', 'apiProjects', 'apiInstallments', 'apiTeam', 'apiDashboardAll', 'apiBootstrap']);
+const PERM_TABS = [
+  { key: 'dashboard', name: 'لوحة الإدارة' }, { key: 'team', name: 'الفريق' },
+  { key: 'clients', name: 'العملاء' }, { key: 'contracts', name: 'العقود' },
+  { key: 'onboarding', name: 'الأونبوردنج' }, { key: 'projects', name: 'المشاريع' },
+  { key: 'tasks', name: 'المهام' }, { key: 'installments', name: 'الأقساط' },
+  { key: 'payments', name: 'المدفوعات' }, { key: 'payroll', name: 'الرواتب' },
+  { key: 'commissions', name: 'العمولات' }, { key: 'content', name: 'المحتوى' },
+  { key: 'designs', name: 'التصميمات' }, { key: 'ads', name: 'الإعلانات' },
+  { key: 'reports', name: 'التقارير' }, { key: 'finance', name: 'المالية' },
+  { key: 'kpi', name: 'مؤشرات الأداء' }, { key: 'meetings', name: 'الاجتماعات' },
+  { key: 'issues', name: 'المشكلات' }, { key: 'files', name: 'الملفات' },
+  { key: 'sop', name: 'إجراءات العمل' }, { key: 'leads', name: 'الليدز' },
+  { key: 'articles', name: 'المقالات' }, { key: 'settings', name: 'الإعدادات' },
+];
+
+// apiSettings: مفتاح -> قيمة من تاب «الإعدادات»، بنفس ترتيب الصفوف.
+async function saSettingsOut(token) {
+  const r = await saRawTables(token, ['الإعدادات']);
+  return saSettingsMap(r['الإعدادات'].rows);
+}
+
+// apiLists: قوائم «قاعدة البيانات» بنفس شكل apiLists.
+async function saListsOut(token) {
+  const r = await saRawTables(token, ['قاعدة البيانات']);
+  return saListsMap(r['قاعدة البيانات'].rows);
+}
+
+// apiTeamOptions: [{code, name}] من تاب «الفريق».
+async function saTeamOptionsOut(token) {
+  const t = await saTables(token, ['الفريق']);
+  return t['الفريق'].map(function (r) {
+    return { code: String(r['الكود'] || ''), name: String(r['الاسم'] || '') };
+  });
+}
+
+// صفوف «المستخدمون»: A=المعرّف، B=الاسم، C/D=البريد، E=الصلاحية، F=الحالة.
+// البريد بيتمسك بالعمود اللي فيه @، مش بموضع ثابت.
+function saUserRows(rows) {
+  const out = [];
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i] || [];
+    const id = String(r[0] || '').trim();
+    if (!id) continue;
+    const c2 = String(r[2] || '').trim();
+    const c3 = String(r[3] || '').trim();
+    const email = c2.indexOf('@') >= 0 ? c2 : (c3.indexOf('@') >= 0 ? c3 : c2);
+    const status = String(r[5] || '').trim();
+    out.push({
+      id: id, name: String(r[1] || '').trim(), email: email,
+      role: String(r[4] || '').trim(), status: status,
+      pending: status.indexOf('انتظار') >= 0,
+    });
+  }
+  return out;
+}
+
+async function saUsersOut(token) {
+  const res = await saBatchGet(token, ["'المستخدمون'!A1:G2000"], 'UNFORMATTED_VALUE');
+  return saUserRows(res[0] || []);
+}
+
+// apiPerms: المستخدمون + التابات + المصفوفة من تاب «الصلاحيات» + بيانات الجلسة.
+async function saPermsOut(token, sess) {
+  const res = await saBatchGet(token, ["'المستخدمون'!A1:G2000", "'الصلاحيات'!A1:D2000"], 'UNFORMATTED_VALUE');
+  const users = saUserRows(res[0] || []);
+  const rows = res[1] || [];
+  const matrix = {};
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i] || [];
+    const uid = String(r[0] || '').trim();
+    const tab = String(r[1] || '').trim();
+    if (!uid || !tab) continue;
+    if (!matrix[uid]) matrix[uid] = {};
+    matrix[uid][tab] = String(r[2] || '').trim();
+  }
+  return {
+    users: users,
+    tabs: PERM_TABS,
+    matrix: matrix,
+    me: { id: String((sess && sess.id) || ''), role: String((sess && sess.role) || '') },
+  };
+}
+
+const SHEETS_ROUTES = new Set(['apiClients', 'apiPayments', 'apiTasks', 'apiProjects', 'apiInstallments', 'apiTeam', 'apiDashboardAll', 'apiBootstrap', 'apiSettings', 'apiLists', 'apiTeamOptions', 'apiUsers', 'apiPerms']);
 
 async function saRoute(fn, sess) {
   const saTok = await saAccessToken();
@@ -705,6 +788,11 @@ async function saRoute(fn, sess) {
   if (fn === 'apiInstallments') return saInstallments(saTok);
   if (fn === 'apiTeam') return saTeam(saTok);
   if (fn === 'apiDashboardAll') return saDashboardAll(saTok);
+  if (fn === 'apiSettings') return saSettingsOut(saTok);
+  if (fn === 'apiLists') return saListsOut(saTok);
+  if (fn === 'apiTeamOptions') return saTeamOptionsOut(saTok);
+  if (fn === 'apiUsers') return saUsersOut(saTok);
+  if (fn === 'apiPerms') return saPermsOut(saTok, sess);
   throw new Error('no sheets route');
 }
 
@@ -715,7 +803,7 @@ function firstDiff(a, b) {
   return null;
 }
 
-const COMPARE_ROUTES = new Set(['apiTasks', 'apiClients', 'apiPayments', 'apiProjects', 'apiInstallments', 'apiTeam', 'apiDashboardAll', 'apiBootstrap']);
+const COMPARE_ROUTES = new Set(['apiTasks', 'apiClients', 'apiPayments', 'apiProjects', 'apiInstallments', 'apiTeam', 'apiDashboardAll', 'apiBootstrap', 'apiSettings', 'apiLists', 'apiTeamOptions', 'apiUsers', 'apiPerms']);
 
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
