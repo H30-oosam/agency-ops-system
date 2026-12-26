@@ -428,6 +428,7 @@ var NAV = [
   {k:'sop',t:'إجراءات العمل'},
   {k:'leads',t:'الليدز'},
   {k:'articles',t:'المقالات'},
+  {k:'mm',t:'ماركتنج مانجر'},
   {k:'users',  t:'المستخدمين والصلاحيات'},
   {k:'settings',t:'الإعدادات'}
 ];
@@ -459,7 +460,7 @@ var NAV_GROUPS=[
   {g:'الرئيسية', k:['dash']},
   {g:'العمليات', k:['team','clients','contracts','onb','projects','tasks']},
   {g:'الفلوس',   k:['installments','payments','payroll','commissions','finance']},
-  {g:'المحتوى',  k:['content','designs','ads','articles','leads']},
+  {g:'المحتوى',  k:['mm','content','designs','ads','articles','leads']},
   {g:'المتابعة', k:['reports','kpi','meetings','issues','files','sop']},
   {g:'الإدارة',  k:['users','settings']}
 ];
@@ -487,6 +488,7 @@ var NAV_ICON={
   sop:'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   leads:'M10 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M3 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M18 8v6M15 11h6',
   articles:'M4 5a2 2 0 0 1 2-2h6v18H6a2 2 0 0 1-2-2zM12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6',
+  mm:'M3 17l5-5 4 3 7-8M14 7h7v7',
   users:'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
   settings:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z'
 };
@@ -564,6 +566,7 @@ function go(k){
   else if(k==='payments') renderPayments();
   else if(k==='payroll') renderPayroll();
   else if(k==='commissions') renderCommissions();
+  else if(k==='mm') renderMM();
   else if(k==='content') renderContent();
   else if(k==='designs') renderDesigns();
   else if(k==='ads') renderAds();
@@ -2214,6 +2217,298 @@ function openForm(title, fields, vals, onSave, onDelete){
     try{ await onDelete(); close(); }catch(e){ var el=$('fmErr'); if(el){el.textContent=e.message; el.classList.remove('hidden');} }
     this.disabled=false;
   };
+}
+
+
+/* ============ ماركتنج مانجر ============ */
+var MM_SECTOR_LIST = ['مطاعم وكافيهات','عيادات وصحة','تعليم وتدريب','عقارات','تجزئة ومتاجر','جمال وعناية','خدمات B2B','سياحة وترفيه','أخرى'];
+var MMS = { code: null, data: null, tab: 'brief' };
+function mmTabs(){ return [['brief','المطلوب'],['audit','التحليل'],['plan','الخطة'],['content','خطة المحتوى'],['tasks','المهام'],['results','النتائج'],['report','التقرير']]; }
+
+async function renderMM(){
+  var m=$('main'); m.innerHTML=skelList();
+  var rows=[];
+  try{ rows = await api('apiMarketingPlans'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
+  var h='<div class="sec-title"><h2>ماركتنج مانجر</h2><div class="tools"><button class="btn small" id="mmAdd">+ خطة عميل</button></div></div>';
+  h+='<div class="card"><div class="body small">الموديول بيعمل شغل مدير التسويق: تحليل صفحة العميل والمنافسين، خطة بأرقام، خطة محتوى كاملة، متابعة نتائج، وقرارات موزعة على الفريق.</div></div>';
+  if(!rows.length){ h+='<div class="card"><div class="empty">مفيش خطط لسه — اضغط «خطة عميل» وابدأ بمطلوب العميل.</div></div>'; }
+  else{
+    h+='<div class="card"><div class="tbl-wrap only-desk"><table class="tbl"><tr><th>الكود</th><th>العميل</th><th>القطاع</th><th>الشهر</th><th>الهدف</th><th>الميزانية</th><th>التحليل</th><th>الحالة</th><th></th></tr>';
+    rows.forEach(function(r){
+      h+='<tr><td>'+esc(r.code)+'</td><td>'+esc(r.client)+'</td><td>'+esc(r.sector)+'</td><td>'+esc(r.month||'—')+'</td><td>'+esc(r.goal||'—')+'</td><td>'+money(r.budget)+'</td><td>'+(r.score===null||r.score===undefined?'—':r.score+'/100')+'</td><td>'+badge(r.status)+'</td><td><button class="btn small ghost" data-open="'+esc(r.code)+'">فتح</button></td></tr>';
+    });
+    h+='</table></div><div class="body only-mob">';
+    rows.forEach(function(r){
+      h+='<div class="mob-card" data-open="'+esc(r.code)+'"><div class="r1"><div><div class="nm">'+esc(r.client)+'</div><div class="sub">'+esc(r.code)+' • '+esc(r.sector)+'</div></div>'+badge(r.status)+'</div><div class="r2"><span>'+money(r.budget)+'</span><span>'+esc(r.goal||'—')+'</span><span>'+(r.score===null||r.score===undefined?'—':r.score+'/100')+'</span></div></div>';
+    });
+    h+='</div></div>';
+  }
+  m.innerHTML=h;
+  $('mmAdd').onclick=function(){ mmForm(null); };
+  m.querySelectorAll('[data-open]').forEach(function(el){ el.onclick=function(){ mmOpen(el.getAttribute('data-open')); }; });
+}
+
+async function mmForm(rec){
+  var clients=[];
+  try{ clients = (await api('apiClients')).map(function(c){ return c.brand; }); }catch(e){}
+  var f=[
+    clients.length ? {k:'client',l:'العميل',t:'select',list:clients,req:1} : {k:'client',l:'اسم العميل',t:'text',req:1},
+    {k:'sector',l:'القطاع',t:'select',list:MM_SECTOR_LIST,req:1},
+    {k:'month',l:'الشهر (YYYY-MM)',t:'text'},
+    {k:'goal',l:'الهدف الأساسي',t:'select',list:['ليدز','مبيعات','وعي']},
+    {k:'budget',l:'الميزانية الشهرية (ج.م)',t:'number',req:1},
+    {k:'city',l:'المدينة / المنطقة',t:'text'},
+    {k:'audience',l:'الجمهور المستهدف',t:'text'},
+    {k:'offer',l:'العرض الأساسي / الخدمة',t:'text'},
+    {k:'usp',l:'الميزة اللي بتفرق (USP)',t:'text'},
+    {k:'site',l:'رابط الموقع أو اللاندنج',t:'text'},
+    {k:'competitors',l:'المنافسين (رابط في كل سطر، ٣ بحد أقصى)',t:'textarea',span:2},
+    {k:'team',l:'فريق التنفيذ (بفاصلة)',t:'text'},
+    {k:'notes',l:'ملاحظات من العميل',t:'textarea',span:2}
+  ];
+  var vals = rec ? {client:rec.client, sector:rec.sector, month:rec.month, goal:(rec.brief&&rec.brief.goal)||'ليدز', budget:(rec.brief&&rec.brief.budget)||'', city:(rec.brief&&rec.brief.city)||'', audience:(rec.brief&&rec.brief.audience)||'', offer:(rec.brief&&rec.brief.offer)||'', usp:(rec.brief&&rec.brief.usp)||'', site:(rec.brief&&rec.brief.site)||'', competitors:(rec.brief&&rec.brief.competitors)||'', team:(rec.brief&&rec.brief.team)||'ندى، صلاح، مصطفى', notes:(rec.brief&&rec.brief.notes)||''}
+    : {goal:'ليدز', team:'ندى، صلاح، مصطفى', month:(new Date()).toISOString().slice(0,7)};
+  openForm(rec?'تعديل مطلوب العميل':'خطة عميل جديدة', f, vals, async function(v){
+    v.code = rec ? rec.code : '';
+    var r = await api('apiSaveMarketingPlan', v);
+    toast('تم حفظ الخطة ' + r.code);
+    MMS.code = r.code; MMS.tab='brief'; await mmLoad();
+  }, rec ? async function(){
+    if(!confirm('متأكد من حذف خطة ' + rec.client + '؟')) return;
+    await api('apiDeleteMarketingPlan', rec.code); toast('تم الحذف'); renderMM();
+  } : null);
+}
+
+async function mmOpen(code){ MMS.code=code; MMS.tab='brief'; await mmLoad(); }
+
+async function mmLoad(){
+  var m=$('main'); m.innerHTML=skelList();
+  try{ MMS.data = await api('apiMarketingPlan', MMS.code); }
+  catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
+  mmRender();
+}
+
+function mmRender(){
+  var d=MMS.data, b=d.brief||{};
+  var m=$('main');
+  var h='<div class="sec-title"><h2>'+esc(d.client)+' — '+esc(d.code)+'</h2><div class="tools">'
+    + '<button class="btn small ghost" id="mmBack">رجوع</button>'
+    + '<button class="btn small ghost" id="mmEdit">تعديل المطلوب</button>'
+    + '<button class="btn small" id="mmPrint">طباعة الخطة</button></div></div>';
+  h+='<div class="card"><div class="body small">القطاع: '+esc(d.sector)+' • الشهر: '+esc(d.month||'—')+' • الهدف: '+esc(b.goal||'—')+' • الميزانية: '+money(b.budget)+' • المسؤول: '+esc(d.owner||'—')+'</div></div>';
+  h+='<div class="card"><div class="body" style="display:flex;gap:6px;flex-wrap:wrap">';
+  mmTabs().forEach(function(t){ h+='<button class="btn small'+(MMS.tab===t[0]?'':' ghost')+'" data-tab="'+t[0]+'">'+t[1]+'</button>'; });
+  h+='</div></div><div id="mmBody"></div>';
+  m.innerHTML=h;
+  $('mmBack').onclick=function(){ MMS.data=null; renderMM(); };
+  $('mmEdit').onclick=function(){ mmForm(d); };
+  $('mmPrint').onclick=function(){ mmPrint(); };
+  m.querySelectorAll('[data-tab]').forEach(function(el){ el.onclick=function(){ MMS.tab=el.getAttribute('data-tab'); mmRender(); }; });
+  mmTabBody();
+}
+
+function mmTabBody(){
+  var d=MMS.data, b=d.brief||{}, p=d.plan||null, a=d.audit||null, res=d.results||null, dec=d.decisions||null;
+  var box=$('mmBody'); if(!box) return;
+  var h='';
+  if(MMS.tab==='brief'){
+    h+='<div class="card"><div class="body"><h3>مطلوب العميل</h3><table class="tbl">'
+      + '<tr><td>العميل</td><td>'+esc(d.client)+'</td></tr>'
+      + '<tr><td>القطاع</td><td>'+esc(d.sector)+'</td></tr>'
+      + '<tr><td>الشهر</td><td>'+esc(b.month||'—')+'</td></tr>'
+      + '<tr><td>الهدف</td><td>'+esc(b.goal||'—')+'</td></tr>'
+      + '<tr><td>الميزانية</td><td>'+money(b.budget)+'</td></tr>'
+      + '<tr><td>المدينة</td><td>'+esc(b.city||'—')+'</td></tr>'
+      + '<tr><td>الجمهور</td><td>'+esc(b.audience||'—')+'</td></tr>'
+      + '<tr><td>العرض</td><td>'+esc(b.offer||'—')+'</td></tr>'
+      + '<tr><td>الميزة</td><td>'+esc(b.usp||'—')+'</td></tr>'
+      + '<tr><td>الموقع</td><td>'+esc(b.site||'—')+'</td></tr>'
+      + '<tr><td>المنافسين</td><td>'+esc(b.competitors||'—')+'</td></tr>'
+      + '<tr><td>الفريق</td><td>'+esc(b.team||'—')+'</td></tr>'
+      + '<tr><td>ملاحظات</td><td>'+esc(b.notes||'—')+'</td></tr>'
+      + '</table></div></div>';
+  } else if(MMS.tab==='audit'){
+    h+='<div class="card"><div class="body" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
+      + '<button class="btn small" id="mmAudit">تحليل الصفحات والمنافسين</button>'
+      + '<span class="small">بيقرأ صفحة العميل والمنافسين ويطلع المشاكل والفجوات.</span></div></div>';
+    if(a && a.site && a.site.ok){
+      h+='<div class="card"><div class="body"><h3>تقييم الصفحة: '+esc(String(a.site.score))+'/100</h3>'
+        + '<div class="small">'+esc(a.site.url)+' • '+esc(String(a.site.words))+' كلمة • '+esc(String(a.site.ms))+' ms • '+esc(a.site.title||'من غير عنوان')+'</div></div></div>';
+      if((a.site.findings||[]).length){
+        h+='<div class="card"><div class="tbl-wrap"><table class="tbl"><tr><th>الأهمية</th><th>المشكلة</th><th>الحل</th></tr>';
+        a.site.findings.forEach(function(f){ h+='<tr><td>'+esc(f.level)+'</td><td>'+esc(f.text)+'</td><td>'+esc(f.fix)+'</td></tr>'; });
+        h+='</table></div></div>';
+      }
+    } else if(a && a.site){ h+='<div class="card"><div class="body err">تعذر تحليل الصفحة: '+esc(a.site.error||'')+'</div></div>'; }
+    if(a && (a.competitors||[]).length){
+      h+='<div class="card"><div class="tbl-wrap"><table class="tbl"><tr><th>المنافس</th><th>العنوان</th><th>كلمات</th><th>تقييم</th><th>حالة</th></tr>';
+      a.competitors.forEach(function(c){ h+='<tr><td>'+esc(c.url)+'</td><td>'+esc(c.title||'—')+'</td><td>'+esc(String(c.words||'—'))+'</td><td>'+esc(String(c.score||'—'))+'</td><td>'+esc(c.ok?'تم':'متعذر')+'</td></tr>'; });
+      h+='</table></div></div>';
+    }
+    if(a && (a.gaps||[]).length){
+      h+='<div class="card"><div class="body"><h3>الفجوات مقارنة بالمنافسين</h3><ul>';
+      a.gaps.forEach(function(g){ h+='<li>'+esc(g)+'</li>'; });
+      h+='</ul></div></div>';
+    }
+    if(!a || !a.site){ h+='<div class="card"><div class="empty">لسه ما اتعملش تحليل — اضغط «تحليل الصفحات».</div></div>'; }
+  } else if(MMS.tab==='plan'){
+    if(!p){ h+='<div class="card"><div class="empty">مفيش خطة — احفظ المطلوب الأول.</div></div>'; }
+    else{
+      h+='<div class="card"><div class="body"><h3>الملخص التنفيذي</h3><ul>';
+      (p.summary||[]).forEach(function(s){ h+='<li>'+esc(s)+'</li>'; });
+      h+='</ul></div></div>';
+      h+='<div class="card"><div class="body"><h3>توزيع الميزانية ('+money(p.budget)+')</h3></div><div class="tbl-wrap"><table class="tbl"><tr><th>القناة</th><th>النسبة</th><th>المبلغ</th></tr>';
+      (p.channels||[]).forEach(function(c){ h+='<tr><td>'+esc(c.channel)+'</td><td>'+esc(String(c.pct))+'%</td><td>'+money(c.amount)+'</td></tr>'; });
+      h+='</table></div></div>';
+      var f=p.funnel||{};
+      h+='<div class="card"><div class="body"><h3>أرقام الخطة (تخطيطية)</h3><div class="small">تكلفة الليد '+esc(String(f.cpl))+' ج.م • ليدز '+esc(String(f.leads))+' • إغلاق '+esc(String(f.closePct))+'% • مبيعات '+esc(String(f.sales))+' • إيراد '+esc(String(f.revenue))+' ج.م • ROAS '+esc(String(f.roas))+'x</div></div></div>';
+      h+='<div class="card"><div class="body"><h3>مؤشرات النجاح</h3></div><div class="tbl-wrap"><table class="tbl"><tr><th>المؤشر</th><th>المستهدف</th><th>طريقة القياس</th></tr>';
+      (p.kpis||[]).forEach(function(k){ h+='<tr><td>'+esc(k.name)+'</td><td>'+esc(String(k.target))+'</td><td>'+esc(k.how)+'</td></tr>'; });
+      h+='</table></div></div>';
+      h+='<div class="card"><div class="body"><h3>خطة الـ٩٠ يوم</h3></div><div class="tbl-wrap"><table class="tbl"><tr><th>المرحلة</th><th>الأسابيع</th><th>المهمة</th><th>المسؤول</th><th>التسليم</th></tr>';
+      (p.phases||[]).forEach(function(ph){ (ph.actions||[]).forEach(function(x){ h+='<tr><td>'+esc(ph.name)+'</td><td>'+esc(ph.weeks)+'</td><td>'+esc(x.task)+'</td><td>'+esc(x.owner)+'</td><td>'+esc(x.due)+'</td></tr>'; }); });
+      h+='</table></div></div>';
+      if((p.quickWins||[]).length){
+        h+='<div class="card"><div class="body"><h3>مكاسب سريعة (أول أسبوعين)</h3><ul>';
+        p.quickWins.forEach(function(q){ h+='<li>'+esc(q.text)+' — <b>'+esc(q.owner)+'</b> ('+esc(q.due)+')</li>'; });
+        h+='</ul></div></div>';
+      }
+      if((p.risks||[]).length){
+        h+='<div class="card"><div class="body"><h3>المخاطر</h3><ul>';
+        p.risks.forEach(function(r){ h+='<li>'+esc(r.text)+' — <b>الاحتياط:</b> '+esc(r.guard)+'</li>'; });
+        h+='</ul></div></div>';
+      }
+      if((p.needs||[]).length){
+        h+='<div class="card"><div class="body"><h3>محتاجين من العميل</h3><ul>';
+        p.needs.forEach(function(n){ h+='<li>'+esc(n)+'</li>'; });
+        h+='</ul></div></div>';
+      }
+    }
+  } else if(MMS.tab==='content'){
+    if(!p || !(p.contentPlan||[]).length){ h+='<div class="card"><div class="empty">مفيش خطة محتوى — احفظ المطلوب الأول.</div></div>'; }
+    else{
+      h+='<div class="card"><div class="body"><h3>إيقاع النشر</h3><ul>';
+      (p.cadence||[]).forEach(function(c){ h+='<li>'+esc(c)+'</li>'; });
+      h+='</ul><div class="small">'+esc(String((p.contentPlan||[]).length))+' عنصر محتوى لمدة ٤ أسابيع.</div></div></div>';
+      h+='<div class="card"><div class="tbl-wrap"><table class="tbl"><tr><th>الأسبوع</th><th>التاريخ</th><th>اليوم</th><th>الوقت</th><th>المنصة</th><th>النوع</th><th>الهدف</th><th>الهوك</th><th>الكابشن</th><th>المسؤول</th></tr>';
+      (p.contentPlan||[]).forEach(function(x){
+        h+='<tr><td>'+esc(x.week)+'</td><td>'+esc(x.date||'—')+'</td><td>'+esc(x.day)+'</td><td>'+esc(x.time)+'</td><td>'+esc(x.platform)+'</td><td>'+esc(x.type)+'</td><td>'+esc(x.goal)+'</td><td>'+esc(x.hook)+'</td><td style="max-width:320px;white-space:pre-wrap">'+esc(x.caption)+'</td><td>'+esc(x.owner)+'</td></tr>';
+      });
+      h+='</table></div></div>';
+    }
+  } else if(MMS.tab==='tasks'){
+    h+='<div class="card"><div class="body" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
+      + '<button class="btn small" id="mmTasks">حوّل الخطة لمهام للفريق</button>'
+      + '<span class="small">بيعمل مهام في قسم «المهام» باسم ندى/صلاح/مصطفى، ومن غير تكرار.</span></div></div>';
+    if(p){
+      h+='<div class="card"><div class="body"><h3>توزيع الشغل</h3><ul>';
+      (p.phases||[]).forEach(function(ph){ (ph.actions||[]).forEach(function(x){ h+='<li>'+esc(x.task)+' — <b>'+esc(x.owner)+'</b> — '+esc(x.due)+'</li>'; }); });
+      h+='</ul></div></div>';
+    }
+  } else if(MMS.tab==='results'){
+    h+='<div class="card"><div class="body"><h3>نتائج الشهر</h3><div class="grid2">'
+      + '<div class="field"><label>الصرف الفعلي</label><input id="rs_spend" type="number" value="'+esc(String((res&&res.spend)||''))+'"></div>'
+      + '<div class="field"><label>الظهور</label><input id="rs_imp" type="number" value="'+esc(String((res&&res.impressions)||''))+'"></div>'
+      + '<div class="field"><label>النقرات</label><input id="rs_clicks" type="number" value="'+esc(String((res&&res.clicks)||''))+'"></div>'
+      + '<div class="field"><label>الليدز</label><input id="rs_leads" type="number" value="'+esc(String((res&&res.leads)||''))+'"></div>'
+      + '<div class="field"><label>المبيعات</label><input id="rs_sales" type="number" value="'+esc(String((res&&res.sales)||''))+'"></div>'
+      + '<div class="field"><label>الإيراد</label><input id="rs_rev" type="number" value="'+esc(String((res&&res.revenue)||''))+'"></div>'
+      + '<div class="field" style="grid-column:1/-1"><label>ملاحظة</label><input id="rs_note" type="text" value="'+esc((res&&res.note)||'')+'"></div>'
+      + '</div><div class="form-actions"><button class="btn" id="rsSave">حفظ النتائج وحساب القرارات</button></div></div></div>';
+    if(dec && (dec.metrics||[]).length){
+      h+='<div class="card"><div class="tbl-wrap"><table class="tbl"><tr><th>المؤشر</th><th>المستهدف</th><th>الفعلي</th><th>الموقف</th></tr>';
+      dec.metrics.forEach(function(x){ h+='<tr><td>'+esc(x.name)+'</td><td>'+esc(String(x.target))+'</td><td>'+esc(String(x.actual))+'</td><td>'+esc(x.status||'—')+'</td></tr>'; });
+      h+='</table></div></div>';
+      h+='<div class="card"><div class="body"><h3>القرارات</h3><ul>';
+      (dec.decisions||[]).forEach(function(x){ h+='<li><b>['+esc(x.priority)+']</b> '+esc(x.decision)+' — <span class="small">'+esc(x.why)+'</span> — <b>'+esc(x.owner)+'</b> ('+esc(x.due)+')</li>'; });
+      h+='</ul></div></div>';
+    }
+  } else if(MMS.tab==='report'){
+    h+='<div class="card"><div class="body" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
+      + '<button class="btn small" id="mmPrint2">طباعة / حفظ PDF</button>'
+      + '<span class="small">بيطلع تقرير العميل بالخطة والنتائج والقرارات.</span></div></div>';
+    h+='<div class="card"><div class="body">'+mmReportHtml(true)+'</div></div>';
+  }
+  box.innerHTML=h;
+  var bA=$('mmAudit'); if(bA) bA.onclick=mmDoAudit;
+  var bT=$('mmTasks'); if(bT) bT.onclick=mmDoTasks;
+  var bP=$('mmPrint2'); if(bP) bP.onclick=mmPrint;
+  var bR=$('rsSave'); if(bR) bR.onclick=mmSaveResults;
+}
+
+async function mmDoAudit(){
+  toast('بتحلل الصفحات… ممكن تاخد ١٠-٢٠ ثانية');
+  try{
+    await api('apiAnalyzeMarketing', MMS.code);
+    await mmLoad(); MMS.tab='audit'; mmRender();
+    toast('تم التحليل وتحديث الخطة');
+  }catch(e){ toast(e.message,true); }
+}
+
+async function mmDoTasks(){
+  try{
+    var r = await api('apiMarketingTasks', MMS.code);
+    toast('اتعملت ' + r.created + ' مهمة للفريق');
+  }catch(e){ toast(e.message,true); }
+}
+
+async function mmSaveResults(){
+  var res = {
+    spend: $('rs_spend').value, impressions: $('rs_imp').value, clicks: $('rs_clicks').value,
+    leads: $('rs_leads').value, sales: $('rs_sales').value, revenue: $('rs_rev').value, note: $('rs_note').value
+  };
+  try{
+    await api('apiSaveMarketingResults', MMS.code, res);
+    await mmLoad(); MMS.tab='results'; mmRender();
+    toast('تم حفظ النتائج');
+  }catch(e){ toast(e.message,true); }
+}
+
+function mmReportHtml(embed){
+  var d=MMS.data||{}, b=d.brief||{}, p=d.plan||{}, dec=d.decisions||{}, res=d.results||{};
+  var co=(S.boot&&S.boot.company)||'شركة رحاب';
+  var h='';
+  if(!embed){ h+='<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>خطة '+esc(d.client||'')+'</title>'; }
+  h+='<div style="max-width:900px;margin:0 auto;font-family:Cairo,Tahoma,sans-serif;color:#111">';
+  h+='<h1 style="margin:0 0 4px">'+esc(co)+'</h1>';
+  h+='<div style="color:#666;margin-bottom:14px">خطة تسويق — '+esc(d.client||'')+' • '+esc(d.month||'')+' • '+esc(d.sector||'')+'</div>';
+  h+='<h3>الملخص التنفيذي</h3><ul>';
+  (p.summary||[]).forEach(function(s){ h+='<li>'+esc(s)+'</li>'; });
+  h+='</ul>';
+  h+='<h3>توزيع الميزانية</h3><table border="1" cellpadding="6" style="border-collapse:collapse;width:100%"><tr><th>القناة</th><th>النسبة</th><th>المبلغ</th></tr>';
+  (p.channels||[]).forEach(function(c){ h+='<tr><td>'+esc(c.channel)+'</td><td>'+esc(String(c.pct))+'%</td><td>'+esc(String(c.amount))+' ج.م</td></tr>'; });
+  h+='</table>';
+  h+='<h3>المؤشرات المستهدفة</h3><table border="1" cellpadding="6" style="border-collapse:collapse;width:100%"><tr><th>المؤشر</th><th>المستهدف</th><th>طريقة القياس</th></tr>';
+  (p.kpis||[]).forEach(function(k){ h+='<tr><td>'+esc(k.name)+'</td><td>'+esc(String(k.target))+'</td><td>'+esc(k.how)+'</td></tr>'; });
+  h+='</table>';
+  h+='<h3>خطة التنفيذ</h3><table border="1" cellpadding="6" style="border-collapse:collapse;width:100%"><tr><th>المرحلة</th><th>المهمة</th><th>المسؤول</th><th>التسليم</th></tr>';
+  (p.phases||[]).forEach(function(ph){ (ph.actions||[]).forEach(function(x){ h+='<tr><td>'+esc(ph.name)+'</td><td>'+esc(x.task)+'</td><td>'+esc(x.owner)+'</td><td>'+esc(x.due)+'</td></tr>'; }); });
+  h+='</table>';
+  h+='<h3>خطة المحتوى (أول أسبوعين)</h3><table border="1" cellpadding="6" style="border-collapse:collapse;width:100%"><tr><th>التاريخ</th><th>المنصة</th><th>النوع</th><th>الهوك</th><th>المسؤول</th></tr>';
+  (p.contentPlan||[]).filter(function(x){ return x.week==='أسبوع 1' || x.week==='أسبوع 2'; }).forEach(function(x){ h+='<tr><td>'+esc(x.date||x.day)+'</td><td>'+esc(x.platform)+'</td><td>'+esc(x.type)+'</td><td>'+esc(x.hook)+'</td><td>'+esc(x.owner)+'</td></tr>'; });
+  h+='</table>';
+  if(dec && (dec.metrics||[]).length){
+    h+='<h3>النتائج مقابل المستهدف</h3><table border="1" cellpadding="6" style="border-collapse:collapse;width:100%"><tr><th>المؤشر</th><th>المستهدف</th><th>الفعلي</th><th>الموقف</th></tr>';
+    dec.metrics.forEach(function(x){ h+='<tr><td>'+esc(x.name)+'</td><td>'+esc(String(x.target))+'</td><td>'+esc(String(x.actual))+'</td><td>'+esc(x.status||'—')+'</td></tr>'; });
+    h+='</table>';
+    h+='<h3>القرارات والتوصيات</h3><ul>';
+    (dec.decisions||[]).forEach(function(x){ h+='<li><b>'+esc(x.decision)+'</b> — '+esc(x.why)+' — '+esc(x.owner)+' ('+esc(x.due)+')</li>'; });
+    h+='</ul>';
+  }
+  h+='<h3>محتاجين من العميل</h3><ul>';
+  (p.needs||[]).forEach(function(n){ h+='<li>'+esc(n)+'</li>'; });
+  h+='</ul>';
+  h+='<div style="color:#888;font-size:12px;margin-top:16px">أرقام التوقعات مبنية على متوسطات القطاع وبتتظبط بعد أول شهر. آخر تحديث: '+esc(d.updatedAt||'')+'</div>';
+  h+='</div>';
+  if(!embed) h+='</body></html>';
+  return h;
+}
+
+function mmPrint(){
+  var w=window.open('','_blank');
+  if(!w){ toast('المتصفح منع فتح نافذة الطباعة',true); return; }
+  w.document.open(); w.document.write(mmReportHtml(false)); w.document.close();
+  setTimeout(function(){ try{ w.print(); }catch(e){} }, 500);
 }
 
 /* تشغيل */
