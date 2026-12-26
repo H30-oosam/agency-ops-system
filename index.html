@@ -1646,7 +1646,75 @@ function payslip(rec){
   h+='<div class="net"><div class="l">الصافي المستلم</div><div class="v">'+esc(nf(net))+' '+esc(cur)+'</div></div>';
   h+='<div class="stamp" aria-hidden="true"><svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"><defs><path id="sa-top2" d="M 30,100 A 70,70 0 0 1 170,100" fill="none"/><path id="sa-bot2" d="M 30,100 A 70,70 0 0 0 170,100" fill="none"/></defs><circle class="ring" cx="100" cy="100" r="97" stroke-width="9" stroke-dasharray="2.6 5.2" opacity=".85"/><circle class="ring" cx="100" cy="100" r="89" stroke-width="1.7"/><circle class="ring" cx="100" cy="100" r="60" stroke-width="1.5"/><text class="ringtxt" text-anchor="middle"><textPath href="#sa-top2" startOffset="50%">REHAB</textPath></text><text class="ringtxt" text-anchor="middle"><textPath href="#sa-bot2" startOffset="50%">FOR MARKETING</textPath></text><g class="ink" stroke-linecap="round"><rect x="72" y="58" width="13" height="28" rx="6.5" stroke="none"/><rect x="90" y="47" width="13" height="39" rx="6.5" stroke="none"/><rect x="108" y="36" width="13" height="50" rx="6.5" stroke="none"/><path d="M 66,99 C 92,97 114,91 137,81" fill="none" stroke-width="4.4"/></g><text class="word" x="100" y="132" text-anchor="middle">مدفوع</text></svg></div>';h+='<div class="sign"><div>توقيع الموظف</div><div>ختم الإدارة</div></div>';
   h+='<div class="note">إيصال داخلي صادر من '+esc(company)+' — '+(rec.code||'')+'</div>';
-  h+='</div><div style="max-width:620px;margin:14px auto;text-align:center"><button onclick="window.print()" style="padding:12px 20px;border:0;border-radius:10px;background:#006d58;color:#fff;font-weight:700;font-family:inherit;font-size:15px;cursor:pointer">طباعة / حفظ PDF</button></div></body></html>';
+  h+='</div><div style="max-width:620px;margin:14px auto;text-align:center"><button onclick="window.print()" style="padding:12px 20px;border:0;border-radius:10px;background:#006d58;color:#fff;font-weight:700;font-family:inherit;font-size:15px;cursor:pointer">طباعة / حفظ PDF</button></div>
+<style id="mobfix">
+@media (max-width:640px){
+  html,body{overflow-x:hidden;max-width:100%}
+  .tbl-wrap{overflow:visible!important}
+  .tbl-wrap>table.tbl{
+    display:block;width:100%!important;min-width:0!important;border-collapse:separate;border-spacing:0;
+  }
+  .tbl-wrap>table.tbl thead{display:none}
+  .tbl-wrap>table.tbl tbody{display:block}
+  .tbl-wrap>table.tbl tr{
+    display:block;background:#fff;border:1px solid var(--line,#e6ece9);border-radius:12px;
+    margin:0 0 10px;padding:6px 12px;box-shadow:0 1px 2px rgba(16,24,40,.04);
+  }
+  .tbl-wrap>table.tbl td{
+    display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+    padding:7px 0;border:0;border-bottom:1px dashed #eef2f0;white-space:normal!important;
+    font-size:13.5px;line-height:1.6;text-align:left;
+  }
+  .tbl-wrap>table.tbl tr td:last-child{border-bottom:0}
+  .tbl-wrap>table.tbl td::before{
+    content:attr(data-label);flex:0 0 42%;color:#6b7f77;font-weight:600;font-size:12.5px;
+    padding-top:1px;
+  }
+  .tbl-wrap>table.tbl td:not([data-label])::before{content:"";flex:0 0 0}
+  .tbl-wrap>table.tbl td[colspan]{display:block;text-align:center}
+  /* أهداف لمس أكبر */
+  .btn,.btn-sm,.btn-ghost,.icon-btn,.side a,.side button{min-height:44px}
+  .btn,.btn-sm{padding:11px 16px;font-size:15px}
+  .form-actions .btn{min-height:48px}
+  input,select,textarea{min-height:44px;font-size:16px}
+  /* الكروت والمسافات */
+  main{padding:12px}
+  .card{padding:12px}
+  .sec-title h2{font-size:16.5px}
+  /* الجداول اللي مش في wrap */
+  table.tbl:not(.keep-desk){min-width:0!important}
+}
+</style>
+<script id="mobfixjs">
+(function(){
+  function label(){
+    var tables=document.querySelectorAll('.tbl-wrap > table.tbl');
+    for(var i=0;i<tables.length;i++){
+      var tb=tables[i];
+      var ths=tb.querySelectorAll('thead th');
+      if(!ths.length) continue;
+      var names=[];
+      for(var j=0;j<ths.length;j++) names.push((ths[j].textContent||'').trim());
+      var rows=tb.querySelectorAll('tbody tr');
+      for(var r=0;r<rows.length;r++){
+        var tds=rows[r].children;
+        for(var c=0;c<tds.length;c++){
+          var td=tds[c];
+          if(!td.getAttribute('data-label') && names[c]) td.setAttribute('data-label',names[c]);
+        }
+      }
+    }
+  }
+  if(document.readyState!=='loading') label(); else document.addEventListener('DOMContentLoaded',label);
+  var t=null;
+  var mo=new MutationObserver(function(){ clearTimeout(t); t=setTimeout(label,120); });
+  var main=document.querySelector('main')||document.body;
+  mo.observe(main,{childList:true,subtree:true});
+  window.mobLabel=label;
+})();
+</script>
+
+</body></html>';
   w.document.open(); w.document.write(h); w.document.close();
 }
 
@@ -2500,7 +2568,75 @@ function mmReportHtml(embed){
   h+='</ul>';
   h+='<div style="color:#888;font-size:12px;margin-top:16px">أرقام التوقعات مبنية على متوسطات القطاع وبتتظبط بعد أول شهر. آخر تحديث: '+esc(d.updatedAt||'')+'</div>';
   h+='</div>';
-  if(!embed) h+='</body></html>';
+  if(!embed) h+='
+<style id="mobfix">
+@media (max-width:640px){
+  html,body{overflow-x:hidden;max-width:100%}
+  .tbl-wrap{overflow:visible!important}
+  .tbl-wrap>table.tbl{
+    display:block;width:100%!important;min-width:0!important;border-collapse:separate;border-spacing:0;
+  }
+  .tbl-wrap>table.tbl thead{display:none}
+  .tbl-wrap>table.tbl tbody{display:block}
+  .tbl-wrap>table.tbl tr{
+    display:block;background:#fff;border:1px solid var(--line,#e6ece9);border-radius:12px;
+    margin:0 0 10px;padding:6px 12px;box-shadow:0 1px 2px rgba(16,24,40,.04);
+  }
+  .tbl-wrap>table.tbl td{
+    display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+    padding:7px 0;border:0;border-bottom:1px dashed #eef2f0;white-space:normal!important;
+    font-size:13.5px;line-height:1.6;text-align:left;
+  }
+  .tbl-wrap>table.tbl tr td:last-child{border-bottom:0}
+  .tbl-wrap>table.tbl td::before{
+    content:attr(data-label);flex:0 0 42%;color:#6b7f77;font-weight:600;font-size:12.5px;
+    padding-top:1px;
+  }
+  .tbl-wrap>table.tbl td:not([data-label])::before{content:"";flex:0 0 0}
+  .tbl-wrap>table.tbl td[colspan]{display:block;text-align:center}
+  /* أهداف لمس أكبر */
+  .btn,.btn-sm,.btn-ghost,.icon-btn,.side a,.side button{min-height:44px}
+  .btn,.btn-sm{padding:11px 16px;font-size:15px}
+  .form-actions .btn{min-height:48px}
+  input,select,textarea{min-height:44px;font-size:16px}
+  /* الكروت والمسافات */
+  main{padding:12px}
+  .card{padding:12px}
+  .sec-title h2{font-size:16.5px}
+  /* الجداول اللي مش في wrap */
+  table.tbl:not(.keep-desk){min-width:0!important}
+}
+</style>
+<script id="mobfixjs">
+(function(){
+  function label(){
+    var tables=document.querySelectorAll('.tbl-wrap > table.tbl');
+    for(var i=0;i<tables.length;i++){
+      var tb=tables[i];
+      var ths=tb.querySelectorAll('thead th');
+      if(!ths.length) continue;
+      var names=[];
+      for(var j=0;j<ths.length;j++) names.push((ths[j].textContent||'').trim());
+      var rows=tb.querySelectorAll('tbody tr');
+      for(var r=0;r<rows.length;r++){
+        var tds=rows[r].children;
+        for(var c=0;c<tds.length;c++){
+          var td=tds[c];
+          if(!td.getAttribute('data-label') && names[c]) td.setAttribute('data-label',names[c]);
+        }
+      }
+    }
+  }
+  if(document.readyState!=='loading') label(); else document.addEventListener('DOMContentLoaded',label);
+  var t=null;
+  var mo=new MutationObserver(function(){ clearTimeout(t); t=setTimeout(label,120); });
+  var main=document.querySelector('main')||document.body;
+  mo.observe(main,{childList:true,subtree:true});
+  window.mobLabel=label;
+})();
+</script>
+
+</body></html>';
   return h;
 }
 
@@ -2514,5 +2650,73 @@ function mmPrint(){
 /* تشغيل */
 boot();
 </script>
+
+<style id="mobfix">
+@media (max-width:640px){
+  html,body{overflow-x:hidden;max-width:100%}
+  .tbl-wrap{overflow:visible!important}
+  .tbl-wrap>table.tbl{
+    display:block;width:100%!important;min-width:0!important;border-collapse:separate;border-spacing:0;
+  }
+  .tbl-wrap>table.tbl thead{display:none}
+  .tbl-wrap>table.tbl tbody{display:block}
+  .tbl-wrap>table.tbl tr{
+    display:block;background:#fff;border:1px solid var(--line,#e6ece9);border-radius:12px;
+    margin:0 0 10px;padding:6px 12px;box-shadow:0 1px 2px rgba(16,24,40,.04);
+  }
+  .tbl-wrap>table.tbl td{
+    display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+    padding:7px 0;border:0;border-bottom:1px dashed #eef2f0;white-space:normal!important;
+    font-size:13.5px;line-height:1.6;text-align:left;
+  }
+  .tbl-wrap>table.tbl tr td:last-child{border-bottom:0}
+  .tbl-wrap>table.tbl td::before{
+    content:attr(data-label);flex:0 0 42%;color:#6b7f77;font-weight:600;font-size:12.5px;
+    padding-top:1px;
+  }
+  .tbl-wrap>table.tbl td:not([data-label])::before{content:"";flex:0 0 0}
+  .tbl-wrap>table.tbl td[colspan]{display:block;text-align:center}
+  /* أهداف لمس أكبر */
+  .btn,.btn-sm,.btn-ghost,.icon-btn,.side a,.side button{min-height:44px}
+  .btn,.btn-sm{padding:11px 16px;font-size:15px}
+  .form-actions .btn{min-height:48px}
+  input,select,textarea{min-height:44px;font-size:16px}
+  /* الكروت والمسافات */
+  main{padding:12px}
+  .card{padding:12px}
+  .sec-title h2{font-size:16.5px}
+  /* الجداول اللي مش في wrap */
+  table.tbl:not(.keep-desk){min-width:0!important}
+}
+</style>
+<script id="mobfixjs">
+(function(){
+  function label(){
+    var tables=document.querySelectorAll('.tbl-wrap > table.tbl');
+    for(var i=0;i<tables.length;i++){
+      var tb=tables[i];
+      var ths=tb.querySelectorAll('thead th');
+      if(!ths.length) continue;
+      var names=[];
+      for(var j=0;j<ths.length;j++) names.push((ths[j].textContent||'').trim());
+      var rows=tb.querySelectorAll('tbody tr');
+      for(var r=0;r<rows.length;r++){
+        var tds=rows[r].children;
+        for(var c=0;c<tds.length;c++){
+          var td=tds[c];
+          if(!td.getAttribute('data-label') && names[c]) td.setAttribute('data-label',names[c]);
+        }
+      }
+    }
+  }
+  if(document.readyState!=='loading') label(); else document.addEventListener('DOMContentLoaded',label);
+  var t=null;
+  var mo=new MutationObserver(function(){ clearTimeout(t); t=setTimeout(label,120); });
+  var main=document.querySelector('main')||document.body;
+  mo.observe(main,{childList:true,subtree:true});
+  window.mobLabel=label;
+})();
+</script>
+
 </body>
   </html>
