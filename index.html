@@ -423,6 +423,7 @@ var NAV = [
   {k:'payments',t:'المدفوعات'},
   {k:'payroll',t:'الرواتب'},
   {k:'commissions',t:'العمولات'},
+  {k:'sales', t:'المبيعات'},
   {k:'content',t:'المحتوى'},
   {k:'designs',t:'التصميمات'},
   {k:'ads',t:'الإعلانات'},
@@ -466,7 +467,7 @@ async function enterApp(){
 var NAV_GROUPS=[
   {g:'الرئيسية', k:['dash']},
   {g:'العمليات', k:['team','clients','contracts','onb','projects','tasks']},
-  {g:'الفلوس',   k:['installments','payments','payroll','commissions','finance']},
+  {g:'الفلوس',   k:['sales','installments','payments','payroll','commissions','finance']},
   {g:'المحتوى',  k:['mm','content','designs','ads','articles','leads']},
   {g:'المتابعة', k:['reports','kpi','meetings','issues','files','sop']},
   {g:'الإدارة',  k:['users','settings']}
@@ -573,6 +574,7 @@ function go(k){
   else if(k==='payments') renderPayments();
   else if(k==='payroll') renderPayroll();
   else if(k==='commissions') renderCommissions();
+  else if(k==='sales') renderSales();
   else if(k==='mm') renderMM();
   else if(k==='content') renderContent();
   else if(k==='designs') renderDesigns();
@@ -819,13 +821,13 @@ async function renderTeam(){
   var h='<div class="sec-title"><h2>الفريق</h2><div class="tools"><button class="btn small" id="addTeam">+ عضو جديد</button></div></div>';
   if(!rows.length){ h+='<div class="card"><div class="empty">مفيش أعضاء مسجلين</div></div>'; }
   else{
-    h+='<div class="card"><div class="tbl-wrap only-desk"><table class="tbl"><tr><th>الكود</th><th>الاسم</th><th>المسمى</th><th>القسم</th><th>الموبايل</th><th>الصلاحية</th><th>الحالة</th><th></th></tr>';
+    h+='<div class="card"><div class="tbl-wrap only-desk"><table class="tbl"><tr><th>الكود</th><th>الاسم</th><th>المسمى</th><th>القسم</th><th>طالب/خريج</th><th>الكلية</th><th>المدينة</th><th>مغترب</th><th>الموبايل</th><th>الحالة</th><th></th></tr>';
     rows.forEach(function(r){
-      h+='<tr class="click" data-code="'+esc(r.code)+'"><td>'+esc(r.code)+'</td><td>'+esc(r.name)+'</td><td>'+esc(r.title)+'</td><td>'+esc(r.dept)+'</td><td>'+esc(r.phone||'—')+'</td><td>'+esc(r.level||'—')+'</td><td>'+badge(r.status)+'</td><td><button class="btn small ghost" data-edit="'+esc(r.code)+'">تعديل</button></td></tr>';
+      h+='<tr class="click" data-code="'+esc(r.code)+'"><td>'+esc(r.code)+'</td><td>'+esc(r.name)+'</td><td>'+esc(r.title)+'</td><td>'+esc(r.dept)+'</td><td>'+esc(r.kind||'—')+'</td><td>'+esc(r.college||'—')+'</td><td>'+esc(r.city||'—')+'</td><td>'+esc(r.expat||'—')+'</td><td>'+esc(r.phone||'—')+'</td><td>'+badge(r.status)+'</td><td><button class="btn small ghost" data-edit="'+esc(r.code)+'">تعديل</button></td></tr>';
     });
     h+='</table></div><div class="body only-mob">';
     rows.forEach(function(r){
-      h+='<div class="mob-card" data-edit="'+esc(r.code)+'"><div class="r1"><div><div class="nm">'+esc(r.name)+'</div><div class="sub">'+esc(r.title||'—')+'</div></div>'+badge(r.status)+'</div><div class="r2"><span>'+esc(r.dept||'—')+'</span><span>'+esc(r.phone||'بدون رقم')+'</span></div></div>';
+      h+='<div class="mob-card" data-edit="'+esc(r.code)+'"><div class="r1"><div><div class="nm">'+esc(r.name)+'</div><div class="sub">'+esc(r.title||'—')+'</div></div>'+badge(r.status)+'</div><div class="r2"><span>'+esc(r.dept||'—')+'</span><span>'+esc(r.kind||'—')+'</span><span>'+esc(r.city||'—')+'</span></div><div class="r2"><span>'+esc(r.college||'—')+'</span><span>'+esc(r.expat||'—')+'</span></div></div>';
     });
     h+='</div></div>';
   }
@@ -845,6 +847,10 @@ function teamForm(rec){
     {k:'email',l:'البريد الإلكتروني',t:'email'},
     {k:'phone',l:'الموبايل / واتساب',t:'text'},
     {k:'level',l:'مستوى الصلاحية',t:'select',list:['إدارة عليا','مدير تسويق','عضو']},
+    {k:'kind',l:'طالب / خريج',t:'select',list:['طالب','طالبة','خريج','خريجة']},
+    {k:'college',l:'الكلية / التخصص',t:'text'},
+    {k:'city',l:'المدينة',t:'text'},
+    {k:'expat',l:'مغترب (المكان)',t:'text'},
     {k:'status',l:'الحالة',t:'select',list:['نشط','موقوف']},
     {k:'duties',l:'المسؤوليات',t:'textarea'},
     {k:'kpis',l:'مؤشرات الأداء',t:'textarea'}
@@ -855,6 +861,80 @@ function teamForm(rec){
     toast(rec?'تم تحديث العضو':'تم إضافة العضو');
     renderTeam();
   }, rec ? async function(){ if(!confirm('متأكد من حذف العضو؟')) return; await api('apiDeleteTeam', rec.code); toast('تم الحذف'); renderTeam(); } : null);
+}
+
+/* ============ المبيعات ============ */
+async function renderSales(){
+  var m=$('main'); m.innerHTML=skelList();
+  var rows, team=[], cls=[];
+  try{ rows = await api('apiSales'); }catch(e){ m.innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
+  try{ team=(await api('apiTeamOptions')).map(function(x){return x.name;}); }catch(e){}
+  try{ cls=(await api('apiClients')).map(function(x){return x.brand;}); }catch(e){}
+  S.saleClients=cls;
+  var now=new Date(), ym=now.getFullYear()+'-'+('0'+(now.getMonth()+1)).slice(-2);
+  var live=rows.filter(function(r){ return String(r.status||'')!=='ملغية'; });
+  var total=0, month=0, bySeller={};
+  live.forEach(function(r){
+    var a=Number(r.amount||0); total+=a;
+    if(String(r.date||'').slice(0,7)===ym) month+=a;
+    var s=String(r.seller||'غير محدد');
+    if(!bySeller[s]) bySeller[s]={t:0,n:0};
+    bySeller[s].t+=a; bySeller[s].n++;
+  });
+  var target=Number(((S.boot&&S.boot.settings)||{}).targetRevenue||0);
+  var h='<div class="sec-title"><h2>المبيعات</h2><div class="tools"><button class="btn small" id="addSale">+ صفقة جديدة</button></div></div>';
+  h+='<div class="kpis">';
+  h+=kpi('إجمالي المبيعات', money(total), live.length+' صفقة');
+  h+=kpi('مبيعات الشهر', money(month), ym, month>0?'good':'');
+  h+=kpi('عدد الصفقات', nf(live.length), '');
+  h+=kpi('متوسط الصفقة', money(live.length?Math.round(total/live.length):0), '');
+  h+='</div>';
+  var sellers=Object.keys(bySeller).sort(function(a,b){return bySeller[b].t-bySeller[a].t;});
+  if(sellers.length){
+    var maxT=bySeller[sellers[0]].t||1;
+    h+='<div class="card"><h3>إنجازات الفريق</h3><div class="body">';
+    sellers.forEach(function(s){
+      var v=bySeller[s], pct=Math.round(v.t/maxT*100);
+      h+='<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;font-size:13px"><span>'+esc(s)+'</span><span>'+money(v.t)+' • '+v.n+' صفقة</span></div><div style="height:8px;background:#e8efec;border-radius:6px;overflow:hidden;margin-top:4px"><div style="height:8px;width:'+pct+'%;background:#0b6b57"></div></div></div>';
+    });
+    if(target>0) h+='<div class="small" style="margin-top:10px">الهدف الشهري: '+money(target)+' — المتحقق: '+Math.round(month/target*100)+'%</div>';
+    h+='</div></div>';
+  }
+  if(!rows.length){ h+='<div class="card"><div class="empty">مفيش مبيعات مسجلة</div></div>'; }
+  else{
+    h+='<div class="card"><div class="tbl-wrap only-desk"><table class="tbl"><tr><th>الكود</th><th>التاريخ</th><th>الموظف (باع)</th><th>العميل</th><th>الخدمة</th><th>القيمة</th><th>الحالة</th><th></th></tr>';
+    rows.forEach(function(r){
+      h+='<tr><td>'+esc(r.code)+'</td><td>'+esc(r.date||'—')+'</td><td>'+esc(r.seller||'—')+'</td><td>'+esc(r.client||'—')+'</td><td>'+esc(r.service||'—')+'</td><td>'+money(r.amount)+'</td><td>'+badge(r.status)+'</td><td><button class="btn small ghost" data-edit="'+esc(r.code)+'">تعديل</button></td></tr>';
+    });
+    h+='</table></div><div class="body only-mob">';
+    rows.forEach(function(r){
+      h+='<div class="mob-card" data-edit="'+esc(r.code)+'"><div class="r1"><div><div class="nm">'+esc(r.client||'—')+'</div><div class="sub">'+esc(r.seller||'—')+' • '+esc(r.date||'')+'</div></div>'+badge(r.status)+'</div><div class="r2"><span>'+money(r.amount)+'</span><span>'+esc(r.service||'—')+'</span></div></div>';
+    });
+    h+='</div></div>';
+  }
+  m.innerHTML=h;
+  $('addSale').onclick=function(){ saleForm(null); };
+  m.querySelectorAll('[data-edit]').forEach(function(el){
+    el.onclick=function(ev){ ev.stopPropagation(); var c=el.getAttribute('data-edit'); saleForm(rows.filter(function(x){return x.code===c;})[0]); };
+  });
+}
+function saleForm(rec){
+  var team=(S.boot.teamNames||[]);
+  var f=[
+    {k:'date',l:'التاريخ',t:'date',req:1},
+    {k:'seller',l:'الموظف اللي باع',t:'select',list:team,req:1},
+    {k:'client',l:'العميل',t:'select',list:(S.saleClients||[]),req:1},
+    {k:'service',l:'الخدمة / الباقة',t:'text'},
+    {k:'amount',l:'القيمة',t:'number',req:1},
+    {k:'status',l:'الحالة',t:'select',list:['متفق عليها','مدفوعة','ملغية']},
+    {k:'notes',l:'ملاحظات',t:'textarea'}
+  ];
+  openForm(rec?'تعديل صفقة':'صفقة جديدة', f, rec||{date:new Date().toISOString().slice(0,10),status:'متفق عليها'}, async function(v){
+    v.code=rec?rec.code:'';
+    await api('apiSaveSale', v);
+    toast(rec?'تم تحديث الصفقة':'تم تسجيل الصفقة');
+    renderSales();
+  }, rec? async function(){ if(!confirm('متأكد من حذف الصفقة؟')) return; await api('apiDeleteSale', rec.code); toast('تم الحذف'); renderSales(); } : null);
 }
 
 /* ============ العملاء ============ */
