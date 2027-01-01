@@ -848,7 +848,9 @@ module.exports = async (req, res) => {
       }
       return;
     }
-    if (SHEETS_ROUTES.has(fn)) {
+    // Labelled so a failed session check can hand the call to Apps Script instead of
+    // rejecting it: the «الجلسات» tab is not the only place a live session can come from.
+    sheetsPath: if (SHEETS_ROUTES.has(fn)) {
       const token = Array.isArray(body.args) ? body.args[0] : '';
       // sess لازم يتعرّف برّه الـtry: كان جوّه، فكل مسار الشيت كان بيرمي
       // ReferenceError ويرجع لـApps Script من غير ما حد ياخد باله.
@@ -856,8 +858,11 @@ module.exports = async (req, res) => {
       try {
         sess = await saSession(token, 0);
       } catch (e) {
-        res.status(200).json({ error: 'انتهت الجلسة، سجّل الدخول تاني' });
-        return;
+        // Apps Script is the authority on sessions. A token it accepts but this tab
+        // does not list (sessions created after the tab stopped being written) must
+        // not be turned into «انتهت الجلسة» here, or the app bounces the user back to
+        // the login screen right after a successful login. Fall through to Apps Script.
+        break sheetsPath;
       }
       const cKey = fn + '|' + String(token).slice(-8) + '|' + String(body.bust || 0);
       const cached = saCacheGet(cKey);

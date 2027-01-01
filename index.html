@@ -312,7 +312,12 @@ async function gs(fn){
   if(PROXY_READS[fn] && window.fetch){
     try{
       var pr = await fetch(PROXY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fn:fn,args:args,bust:S.bust||0})});
-      if(pr.ok) return await pr.json();
+      if(pr.ok){
+        var pj = await pr.json();
+        /* البروكسي بيرجّع {error} لما الجلسة مش معروفة عنده؛ Apps Script هو المرجع،
+           فبنكمّل عليه بدل ما نرمي الخطأ في وش المستخدم. */
+        if(!pj || pj.error === undefined || pj.error === null) return pj;
+      }
     }catch(e){}
   }
   var res;
@@ -348,6 +353,8 @@ async function boot(){
         try{ await new Promise(function(r){setTimeout(r,900);}); await enterApp(); return; }
         catch(e1){ m0 = String((e1&&e1.message)||m0); }
       }
+      /* جلسة محفوظة لكنها انتهت فعلًا: دي الحالة الوحيدة اللي الرسالة تظهر فيها */
+      if(m0.indexOf('الجلسة')>=0 || m0.indexOf('صلاحية')>=0) showErr('انتهت الجلسة، سجّل الدخول تاني');
       S.token = null; try{ localStorage.removeItem('ag_token'); }catch(e2){}
     }
   }
