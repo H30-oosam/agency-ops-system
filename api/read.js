@@ -953,13 +953,33 @@ module.exports = async (req, res) => {
   // next few tabs in the background while this response goes out.
   if (fn === 'apiBootstrap' || fn === 'apiDashboardAll') warmFor(args);
 
+  // The session check below is a cache guard, not the authority on sessions: Apps
+  // Script decides who may read, this only decides whether the proxy may answer from
+  // its own cache. A token Apps Script accepts but the «الجلسات» tab does not list
+  // (sessions created after that tab stopped being written) must still work, so it is
+  // answered straight from Apps Script and never cached — which also means a revoked
+  // session can never be served out of this cache.
+  let sessionKnown = true;
   if (!PUBLIC_ROUTES.has(fn)) {
     try {
       await saSession((args || [])[0], 0);
     } catch (e) {
-      res.status(200).json({ error: 'انتهت الجلسة، سجّل الدخول تاني' });
-      return;
+      sessionKnown = false;
     }
+  }
+
+  if (!sessionKnown) {
+    const k = 'uncached|' + tokenHash((args || [])[0]) + '|' + fn + '|' + Date.now();
+    try {
+      const text = await refresh(k, fn, args, null);
+      cache.delete(k);
+      res.setHeader('X-Proxy-Cache', 'session-unknown');
+      res.status(200).send(text);
+    } catch (e) {
+      res.setHeader('X-Proxy-Cache', 'error');
+      res.status(502).json({ error: 'upstream unavailable' });
+    }
+    return;
   }
 
   const key = keyOf(fn, args, bust);
